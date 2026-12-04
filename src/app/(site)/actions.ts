@@ -90,6 +90,73 @@ export async function registerForPrices(
   }
 }
 
+/* ------------------------------------------------- Ana sayfa talep formu */
+
+// Ana sayfadaki kısa talep formu: ad, telefon ve ilgilenilen proje.
+const talepSchema = z.object({
+  name: z.string().trim().min(2, "Adınızı yazın."),
+  phone: z.string().trim().refine(isValidPhone, "Geçerli bir telefon numarası girin."),
+  projectId: z.string().optional().or(z.literal("")),
+  note: z.string().trim().max(400).optional().or(z.literal("")),
+});
+
+/**
+ * Siteden gelen bilgi talebi — doğrudan CRM'e lead olarak düşer.
+ * Aynı numara daha önce kaydedilmişse upsertLead mevcut kaydı günceller,
+ * mükerrer lead oluşmaz.
+ */
+export async function requestInfo(
+  _prev: RegisterState,
+  formData: FormData
+): Promise<RegisterState> {
+  const raw = Object.fromEntries(formData) as Record<string, string>;
+  const parsed = talepSchema.safeParse(raw);
+
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      const k = issue.path[0];
+      if (typeof k === "string" && !fieldErrors[k]) fieldErrors[k] = issue.message;
+    }
+    return { ok: false, fieldErrors, error: "Lütfen formu kontrol edin." };
+  }
+
+  const d = parsed.data;
+  const meta = await requestMeta();
+
+  let projeAdi = "";
+  if (d.projectId) {
+    const p = await prisma.project.findUnique({
+      where: { id: d.projectId },
+      select: { name: true },
+    });
+    projeAdi = p?.name ?? "";
+  }
+
+  try {
+    await upsertLead({
+      name: d.name,
+      phone: d.phone,
+      projectId: d.projectId || null,
+      source: "CONTACT_FORM",
+      referredById: await referrerId(),
+      message:
+        "Ana sayfadaki talep formundan bilgi istedi." +
+        (projeAdi ? ` İlgilendiği proje: ${projeAdi}.` : "") +
+        (d.note ? ` Notu: ${d.note}` : ""),
+      referrer: meta.referrer,
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    revalidatePath("/panel/leadler");
+    return { ok: true };
+  } catch (e) {
+    console.error("requestInfo", e);
+    return { ok: false, error: "Talebiniz gönderilemedi. Lütfen tekrar deneyin." };
+  }
+}
+
 /* ------------------------------------------------------------- İletişim */
 
 const contactSchema = z.object({

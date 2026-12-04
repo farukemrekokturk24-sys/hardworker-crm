@@ -8,7 +8,26 @@ import { cn } from "@/lib/utils";
 
 type Img = { id: string; url: string; category: string; caption: string | null };
 
-export function Gallery({ images }: { images: Img[] }) {
+/** Kategori adlarının okunur karşılığı — alt metinde kullanılır. */
+const KATEGORI_ADI: Record<string, string> = {
+  exterior: "dış cephe",
+  render: "mimari görsel",
+  interior: "iç mekân",
+  activity: "sosyal alan",
+  siteplan: "vaziyet planı",
+  floorplan: "kat planı",
+  "360": "360° görünüm",
+  progress: "inşaat ilerlemesi",
+  location: "konum",
+};
+
+export function Gallery({
+  images,
+  projectName = "Proje",
+}: {
+  images: Img[];
+  projectName?: string;
+}) {
   const categories = useMemo(() => {
     const order = ["exterior", "render", "interior", "activity", "siteplan", "floorplan", "360", "progress", "location"];
     const present = [...new Set(images.map((i) => i.category))];
@@ -98,7 +117,7 @@ export function Gallery({ images }: { images: Img[] }) {
           >
             <Image
               src={img.url}
-              alt={img.caption ?? ""}
+              alt={img.caption ?? `${projectName} — ${KATEGORI_ADI[img.category] ?? "görsel"} ${i + 1}`}
               fill
               sizes="(max-width: 640px) 50vw, 25vw"
               className={cn(
@@ -134,7 +153,8 @@ export function Gallery({ images }: { images: Img[] }) {
           <div className="relative flex-1 min-h-0" onClick={() => setLightbox(null)}>
             <Image
               src={shown[lightbox].url}
-              alt={shown[lightbox].caption ?? ""}
+              alt={shown[lightbox].caption ??
+                `${projectName} — ${KATEGORI_ADI[shown[lightbox].category] ?? "görsel"} ${lightbox + 1}`}
               fill
               sizes="100vw"
               className="object-contain p-4"

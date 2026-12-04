@@ -5,6 +5,7 @@ import {
   useCallback, useRef, useMemo,
 } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 import { X, ShieldCheck, Loader2, CheckCircle2, ArrowRight } from "lucide-react";
 import { registerForPrices, type RegisterState } from "@/app/(site)/actions";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ export function PriceGateProvider({
   const [unlocked, setUnlocked] = useState(initial);
   const [modal, setModal] = useState<GateContext | null>(null);
   const pageCtx = useRef<GateContext | null>(null);
+  const router = useRouter();
 
   useEffect(() => setUnlocked(initial), [initial]);
 
@@ -69,6 +71,9 @@ export function PriceGateProvider({
           onSuccess={() => {
             setUnlocked(true);
             setModal(null);
+            // Fiyatlar sunucuda maskeleniyor; kayıt sonrası sayfanın sunucudan
+            // yeniden alınması gerekir, yoksa fiyat alanları boş kalır.
+            router.refresh();
           }}
         />
       )}

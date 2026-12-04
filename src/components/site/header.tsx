@@ -93,10 +93,11 @@ export function Header({ overHero = false }: { overHero?: boolean }) {
               {BRAND.phone}
             </a>
             {unlocked ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[0.8125rem] font-semibold text-emerald-600 bg-emerald-50">
+              // Fiyatlar açıkken de bir yere götürmeli: daire listesi projelerde.
+              <Button href="/projeler" size="sm" variant="outline">
                 <CheckCircle2 size={14} />
-                Fiyatlar açık
-              </span>
+                Fiyat Listesi
+              </Button>
             ) : (
               <Button onClick={() => openGate()} size="sm">
                 Fiyat Listesi

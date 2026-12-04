@@ -11,6 +11,7 @@ import { HeroVideo } from "@/components/site/hero-video";
 import { HeroUnlock } from "@/components/site/hero-unlock";
 import { TourButton } from "@/components/site/tour-360";
 import { ProjectFan } from "@/components/site/project-fan";
+import { RequestForm } from "@/components/site/request-form";
 import { getProjectCards, getSiteStats } from "@/lib/queries";
 import { BRAND } from "@/lib/constants";
 
@@ -348,11 +349,11 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ================================================================== CTA */}
-      <section className="section bg-bg">
+      {/* ========================================================== TALEP FORMU */}
+      <section id="talep" className="section bg-bg">
         <div className="container-x">
           <Reveal variant="zoom">
-            <div className="relative overflow-hidden rounded-[2rem] bg-brand px-7 py-14 sm:px-14 sm:py-20">
+            <div className="relative overflow-hidden rounded-[2rem] bg-brand px-6 py-12 sm:px-12 sm:py-16">
               <div
                 className="absolute inset-0 opacity-[0.12]"
                 style={{
@@ -361,34 +362,50 @@ export default async function HomePage() {
                   backgroundSize: "26px 26px",
                 }}
               />
-              <div className="relative max-w-2xl">
-                <h2 className="t-h1 text-white text-balance">
-                  Size uygun daireyi birlikte bulalım
-                </h2>
-                <p className="t-lead !text-white/80 mt-5">
-                  Satış danışmanlarımız bütçenize ve beklentinize göre en doğru seçeneği
-                  sunar. Proje gezisi, 360° sanal tur ve ödeme planı desteği ücretsizdir.
-                </p>
-                <div className="flex flex-col sm:flex-row flex-wrap gap-3 mt-9">
-                  <Button
-                    href="/iletisim"
-                    size="lg"
-                    className="!bg-white !text-brand hover:!bg-white/90"
-                  >
-                    Randevu Oluştur <ArrowUpRight size={17} />
-                  </Button>
-                  <a
-                    href={`tel:${BRAND.phoneRaw}`}
-                    className="inline-flex items-center justify-center gap-2 h-13 px-7 rounded-xl font-semibold text-white border border-white/35 hover:bg-white/10 transition-colors"
-                  >
-                    <Phone size={17} /> {BRAND.phone}
-                  </a>
+              <div className="relative grid lg:grid-cols-2 gap-10 lg:gap-14 items-start">
+                <div className="min-w-0">
+                  <h2 className="t-h1 text-white text-balance">
+                    Size uygun daireyi birlikte bulalım
+                  </h2>
+                  <p className="t-lead !text-white/80 mt-5">
+                    Bütçenizi ve beklentinizi söyleyin, satış danışmanımız size en
+                    doğru seçeneği sunsun. Proje gezisi, 360° sanal tur ve ödeme planı
+                    desteği ücretsizdir.
+                  </p>
+                  <div className="flex flex-col sm:flex-row flex-wrap gap-3 mt-9">
+                    <a
+                      href={`tel:${BRAND.phoneRaw}`}
+                      className="inline-flex items-center justify-center gap-2 h-13 px-7 rounded-xl font-semibold text-white border border-white/35 hover:bg-white/10 transition-colors"
+                    >
+                      <Phone size={17} /> {BRAND.phone}
+                    </a>
+                    <Button
+                      href="/iletisim"
+                      size="lg"
+                      className="!bg-white/10 !text-white border border-white/35 hover:!bg-white/20"
+                    >
+                      Randevu Oluştur <ArrowUpRight size={17} />
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="min-w-0 bg-surface rounded-2xl p-6 sm:p-8 shadow-xl shadow-dark/10">
+                  <h3 className="font-display font-bold text-ink text-lg">
+                    Sizi arayalım
+                  </h3>
+                  <p className="text-sm text-muted mt-1.5 mb-6 leading-relaxed">
+                    Adınızı ve numaranızı bırakın, aynı gün içinde dönüş yapalım.
+                  </p>
+                  <RequestForm
+                    projects={all.map((p) => ({ id: p.id, name: p.name }))}
+                  />
                 </div>
               </div>
             </div>
           </Reveal>
         </div>
       </section>
+
     </>
   );
 }

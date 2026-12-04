@@ -30,7 +30,14 @@ export function PageHero({
     <section className={cn("relative flex items-end overflow-hidden bg-dark", heights[size])}>
       {image ? (
         <>
-          <Image src={image} alt="" fill priority sizes="100vw" className="object-cover opacity-50" />
+          <Image
+            src={image}
+            alt={`${title} — Hardworker Construction`}
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover opacity-50"
+          />
           <div className="absolute inset-0 bg-gradient-to-t from-dark via-dark/70 to-dark/30" />
         </>
       ) : (

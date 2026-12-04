@@ -105,7 +105,7 @@ export async function Footer({
 
         <div className="mt-12 pt-7 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           <p>
-            © {new Date().getFullYear()} {BRAND.fullName}. Tüm hakları saklıdır.
+            © {new Date().getFullYear()} {BRAND.fullName} Tüm hakları saklıdır.
           </p>
           <div className="flex items-center gap-5">
             <Link href="/kvkk" className="hover:text-white transition-colors">

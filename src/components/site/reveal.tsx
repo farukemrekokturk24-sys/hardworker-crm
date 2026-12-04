@@ -135,44 +135,61 @@ export function CountUp({
   className?: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [value, setValue] = useState(0);
 
+  // Sunucu doğru sayıyı basar; JS çalışmazsa, hareket kapalıysa ya da sekme
+  // arka plandayken bile ekranda gerçek değer durur. Animasyon yalnızca
+  // güvenli olduğunda devreye girer ve metni doğrudan yazar.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
 
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
-      setValue(to);
-      return;
-    }
+    const bicim = (v: number) =>
+      new Intl.NumberFormat("tr-TR").format(v) + suffix;
+    const bitir = () => { el.textContent = bicim(to); };
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (typeof IntersectionObserver === "undefined") return;
+
+    let raf = 0;
+    let guvenlik = 0;
+    let bitti = false;
+
+    const calistir = () => {
+      const bas = performance.now();
+      el.textContent = bicim(0);
+      const tik = (now: number) => {
+        const p = Math.min((now - bas) / duration, 1);
+        const e = p === 1 ? 1 : 1 - Math.pow(2, -10 * p);
+        el.textContent = bicim(Math.round(to * e));
+        if (p < 1) raf = requestAnimationFrame(tik);
+        else bitti = true;
+      };
+      raf = requestAnimationFrame(tik);
+      // Sekme arka plandaysa rAF durur; süre dolunca gerçek değere oturt.
+      guvenlik = window.setTimeout(() => { if (!bitti) { cancelAnimationFrame(raf); bitir(); } },
+        duration + 1200);
+    };
 
     const io = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
         io.disconnect();
-
-        const start = performance.now();
-        let raf = 0;
-        const tick = (now: number) => {
-          const p = Math.min((now - start) / duration, 1);
-          // easeOutExpo
-          const eased = p === 1 ? 1 : 1 - Math.pow(2, -10 * p);
-          setValue(Math.round(to * eased));
-          if (p < 1) raf = requestAnimationFrame(tick);
-        };
-        raf = requestAnimationFrame(tick);
-        return () => cancelAnimationFrame(raf);
+        calistir();
       },
       { threshold: 0 }
     );
     io.observe(el);
-    return () => io.disconnect();
-  }, [to, duration]);
+
+    return () => {
+      io.disconnect();
+      cancelAnimationFrame(raf);
+      window.clearTimeout(guvenlik);
+    };
+  }, [to, duration, suffix]);
 
   return (
     <span ref={ref} className={cn("num", className)}>
-      {new Intl.NumberFormat("tr-TR").format(value)}
+      {new Intl.NumberFormat("tr-TR").format(to)}
       {suffix}
     </span>
   );

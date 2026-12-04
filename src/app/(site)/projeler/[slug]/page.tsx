@@ -397,7 +397,7 @@ export default async function ProjectDetailPage({ params }: Params) {
             </Reveal>
 
             <div className="mt-9">
-              <Gallery images={project.images} />
+              <Gallery images={project.images} projectName={project.name} />
             </div>
           </div>
         </section>

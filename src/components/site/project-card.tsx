@@ -106,12 +106,17 @@ export function ProjectCard({
             <dt className="text-[0.625rem] font-bold uppercase tracking-[0.12em] text-muted">
               Daire
             </dt>
-            <dd className="font-semibold text-ink num mt-1">
-              {project.totalUnits}
+            {/* Toplam ve satıştaki daire ayrı etiketlenir; bitişik okunmamalı. */}
+            <dd className="font-semibold text-ink mt-1 flex flex-wrap items-baseline gap-x-1.5">
+              <span className="num">{project.totalUnits}</span>
+              <span className="text-muted font-medium text-xs">toplam</span>
               {project.availableUnits > 0 && (
-                <span className="text-emerald-600 font-medium text-xs ml-1.5">
-                  {project.availableUnits} satışta
-                </span>
+                <>
+                  <span aria-hidden className="text-border-strong">·</span>
+                  <span className="text-emerald-600 font-medium text-xs">
+                    <span className="num">{project.availableUnits}</span> satışta
+                  </span>
+                </>
               )}
             </dd>
           </div>
