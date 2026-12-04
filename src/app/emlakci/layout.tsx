@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
+import { sonBildirimler, okunmamisSayisi } from "@/lib/notify";
 import Link from "next/link";
 import { LogOut, Building2, ExternalLink } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Avatar } from "@/components/ui/primitives";
+import { NotificationBell } from "@/components/admin/notification-bell";
 import { logoutAction } from "@/app/panel/(crm)/actions";
 import { getSession } from "@/lib/auth";
 import { avatarTone } from "@/lib/utils";
@@ -22,6 +24,11 @@ export default async function BrokerLayout({
   // Şirket içi roller kendi paneline gider; yönetici önizleme yapabilir.
   if (user.role !== "BROKER" && user.role !== "SUPER_ADMIN") redirect("/panel");
 
+  const [bildirimler, okunmamis] = await Promise.all([
+    sonBildirimler(user.uid),
+    okunmamisSayisi(user.uid),
+  ]);
+
   return (
     <div className="min-h-dvh bg-bg flex flex-col">
       <header className="sticky top-0 z-30 glass border-b border-border">
@@ -34,6 +41,18 @@ export default async function BrokerLayout({
           </div>
 
           <div className="flex items-center gap-2">
+            <NotificationBell
+              items={bildirimler.map((b) => ({
+                id: b.id,
+                kind: b.kind,
+                title: b.title,
+                body: b.body,
+                href: b.href,
+                readAt: b.readAt?.toISOString() ?? null,
+                createdAt: b.createdAt.toISOString(),
+              }))}
+              unread={okunmamis}
+            />
             <Link
               href="/projeler"
               target="_blank"

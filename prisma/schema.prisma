@@ -60,6 +60,7 @@ model User {
   managedBrokers  User[]              @relation("BrokerAccountManager")
   /// Şirkete kazandırdığı emlakçılar
   introducedBrokers User[]            @relation("BrokerIntroducer")
+  notifications   Notification[]
 }
 
 // ============================================================================
@@ -238,6 +239,10 @@ model Lead {
   lastActivityAt DateTime @default(now())
   convertedAt DateTime?
   deletedAt   DateTime?
+  /// "Şu tarihte ara" — o gün panelde hatırlatma çıkar
+  followUpAt   DateTime?
+  followUpNote String?
+  followUpDoneAt DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -251,6 +256,26 @@ model Lead {
 
   @@index([phone])
   @@index([status])
+}
+
+/// Panel içi bildirim — dış servis kullanılmaz.
+model Notification {
+  id        String   @id @default(cuid())
+  /// Bildirimin düşeceği kullanıcı
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// LINK_OPENED | NEW_LEAD | DUPLICATE_LEAD | FOLLOW_UP
+  kind      String
+  title     String
+  body      String?
+  /// İlgili kayda gitmek için
+  href      String?
+  leadId    String?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt])
+  @@index([createdAt])
 }
 
 model LeadNote {
@@ -418,9 +443,29 @@ model ShareLink {
   label     String?
   clicks    Int      @default(0)
   lastOpenedAt DateTime?
+  /// Tüm ziyaretlerin toplam kalış süresi (saniye)
+  dwellSeconds Int    @default(0)
   createdAt DateTime @default(now())
 
+  visits    ShareLinkVisit[]
+
   @@index([userId])
+}
+
+/// Sunum linkinin tek bir açılışı — kalış süresi burada ölçülür.
+model ShareLinkVisit {
+  id          String   @id @default(cuid())
+  linkId      String
+  link        ShareLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  /// Tarayıcıya yazılan anonim ziyaret anahtarı
+  visitKey    String   @unique
+  seconds     Int      @default(0)
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([linkId])
 }
 
 model ContactMessage {

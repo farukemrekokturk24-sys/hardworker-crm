@@ -6,8 +6,14 @@ export const PERMISSIONS: Record<string, string[]> = {
     "dashboard", "leads", "leads.assign", "leads.delete",
     "appointments", "deals", "units", "units.edit",
     "projects", "reports", "tasks", "media", "view",
+    "brokers", "brokers.create",
   ],
-  AGENT: ["dashboard", "leads", "appointments", "deals", "units", "tasks", "view"],
+  // Satış danışmanı kendi acentelerini açabilir ve onları yönetebilir;
+  // şirket içi kullanıcı yönetimine (rol/şifre) erişemez.
+  AGENT: [
+    "dashboard", "leads", "appointments", "deals", "units", "tasks", "view",
+    "brokers", "brokers.create",
+  ],
   MARKETING: ["dashboard", "leads", "projects", "media", "reports", "settings.content", "view"],
   VIEWER: ["dashboard", "view"],
   // Dış emlakçı: yalnızca kendi müşterileri ve sunum linkleri.

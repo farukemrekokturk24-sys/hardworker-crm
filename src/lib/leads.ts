@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "./prisma";
-import { normalizePhone } from "./utils";
+import { normalizePhone, prettyPhone } from "./utils";
+import { bildir, bildirCok, ofisYoneticileri } from "./notify";
 
 /** HW-2026-0042 — yıl bazlı sıralı referans */
 export async function nextLeadRef(): Promise<string> {
@@ -77,6 +78,14 @@ export async function upsertLead(input: {
   const { score, temp } = scoreLead(input);
 
   if (existing) {
+    // Lead'in ilk kaydeden emlakçısı korunur. Farklı bir emlakçı aynı
+    // numarayı yeniden kaydetmeye çalışırsa sahiplik değişmez; ofise ve
+    // ilk emlakçıya uyarı düşer. Komisyon anlaşmazlığını bu kural önler.
+    const mukerrer =
+      !!input.referredById &&
+      !!existing.referredById &&
+      input.referredById !== existing.referredById;
+
     const updated = await prisma.lead.update({
       where: { id: existing.id },
       data: {
@@ -102,11 +111,39 @@ export async function upsertLead(input: {
       data: {
         leadId: updated.id,
         type: "SYSTEM",
-        title: "Siteye tekrar kayıt oldu",
-        detail: input.message ?? "Fiyat listesi yeniden görüntülendi.",
+        title: mukerrer ? "Mükerrer kayıt denemesi" : "Siteye tekrar kayıt oldu",
+        detail: mukerrer
+          ? "Bu müşteri başka bir emlakçı tarafından yeniden kaydedilmek istendi; sahiplik ilk kaydedende kaldı."
+          : input.message ?? "Fiyat listesi yeniden görüntülendi.",
       },
     });
-    return { lead: updated, isNew: false };
+
+    if (mukerrer) {
+      const [ikinci, ilk] = await Promise.all([
+        prisma.user.findUnique({
+          where: { id: input.referredById! },
+          select: { name: true, company: true, accountManagerId: true },
+        }),
+        prisma.user.findUnique({
+          where: { id: existing.referredById! },
+          select: { id: true, name: true, company: true },
+        }),
+      ]);
+      const ikinciAd = ikinci?.company || ikinci?.name || "Bir acente";
+      const ilkAd = ilk?.company || ilk?.name || "ilk acente";
+      await bildirCok(
+        [...(await ofisYoneticileri()), ilk?.id, ikinci?.accountManagerId],
+        {
+          kind: "DUPLICATE_LEAD",
+          title: `Mükerrer kayıt: ${updated.name}`,
+          body: `${ikinciAd} bu numarayı yeniden kaydetmek istedi. Müşteri ${ilkAd} üzerinde kaldı.`,
+          href: `/panel/leadler/${updated.id}`,
+          leadId: updated.id,
+        }
+      );
+    }
+
+    return { lead: updated, isNew: false, duplicate: mukerrer };
   }
 
   const lead = await prisma.lead.create({
@@ -151,5 +188,38 @@ export async function upsertLead(input: {
     }),
   ]);
 
-  return { lead, isNew: true };
+  // Yeni lead: ofise ve varsa getiren emlakçıya bildirim.
+  {
+    const kaynak = lead.referredById
+      ? await prisma.user.findUnique({
+          where: { id: lead.referredById },
+          select: { name: true, company: true, accountManagerId: true },
+        })
+      : null;
+    const nereden = kaynak
+      ? ` (${kaynak.company || kaynak.name} üzerinden)`
+      : "";
+    await bildirCok(
+      [...(await ofisYoneticileri()), kaynak?.accountManagerId],
+      {
+        kind: "NEW_LEAD",
+        title: `Yeni müşteri adayı: ${lead.name}`,
+        body: `${prettyPhone(lead.phone)}${nereden}`,
+        href: `/panel/leadler/${lead.id}`,
+        leadId: lead.id,
+      }
+    );
+    if (lead.referredById) {
+      await bildir({
+        userId: lead.referredById,
+        kind: "NEW_LEAD",
+        title: `${lead.name} kaydınıza eklendi`,
+        body: prettyPhone(lead.phone),
+        href: "/emlakci",
+        leadId: lead.id,
+      });
+    }
+  }
+
+  return { lead, isNew: true, duplicate: false };
 }

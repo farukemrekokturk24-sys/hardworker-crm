@@ -589,7 +589,12 @@ export async function createUser(
   formData: FormData
 ): Promise<ActionState> {
   const s = await requireSession();
-  assertCan(s.role, "*");
+
+  const role = String(formData.get("role") ?? "AGENT");
+  // Emlakçı (acente) hesabını satış danışmanı da açabilir; şirket içi
+  // kullanıcı açmak yalnızca yöneticinin yetkisindedir.
+  if (role === "BROKER") assertCan(s.role, "brokers.create");
+  else assertCan(s.role, "*");
 
   const { hashPassword } = await import("@/lib/auth");
   const email = String(formData.get("email") ?? "").toLowerCase().trim();
@@ -603,8 +608,6 @@ export async function createUser(
     return { error: "Bu e-posta zaten kayıtlı." };
   }
 
-  const role = String(formData.get("role") ?? "AGENT");
-
   await prisma.user.create({
     data: {
       name, email,
@@ -613,7 +616,9 @@ export async function createUser(
       accountManagerId:
         role === "BROKER" ? String(formData.get("accountManagerId") ?? "") || null : null,
       introducedById:
-        role === "BROKER" ? String(formData.get("introducedById") ?? "") || null : null,
+        role === "BROKER"
+          ? String(formData.get("introducedById") ?? "") || s.uid
+          : null,
       passwordHash: await hashPassword(password),
       role,
       // Emlakçılar sunum linkini bu kodla üretir
@@ -742,3 +747,61 @@ export async function saveSetting(key: string, value: unknown) {
 
 /* Siteden gelen lead'i panelden yeniden kullanmak için yeniden dışa aktarım */
 export { upsertLead };
+
+/* ----------------------------------------------------- Takip hatırlatması */
+
+/** Lead'e "şu tarihte ara" notu ve tarihi yazar. */
+export async function setFollowUp(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const s = await requireSession();
+  assertCan(s.role, "leads");
+
+  const leadId = String(formData.get("leadId") ?? "");
+  const tarih = String(formData.get("followUpAt") ?? "");
+  const not = String(formData.get("followUpNote") ?? "").trim();
+
+  if (!leadId) return { error: "Lead bulunamadı." };
+
+  // Boş tarih hatırlatmayı kaldırır.
+  if (!tarih) {
+    await prisma.lead.update({
+      where: { id: leadId },
+      data: { followUpAt: null, followUpNote: null, followUpDoneAt: null },
+    });
+    revalidatePath(`/panel/leadler/${leadId}`);
+    return { ok: true };
+  }
+
+  const d = new Date(tarih);
+  if (Number.isNaN(d.getTime())) return { error: "Geçerli bir tarih seçin." };
+
+  await prisma.lead.update({
+    where: { id: leadId },
+    data: { followUpAt: d, followUpNote: not || null, followUpDoneAt: null },
+  });
+  await prisma.leadActivity.create({
+    data: {
+      leadId,
+      userId: s.uid,
+      type: "SYSTEM",
+      title: "Takip hatırlatması kuruldu",
+      detail: `${d.toLocaleDateString("tr-TR")}${not ? ` — ${not}` : ""}`,
+    },
+  });
+
+  revalidatePath(`/panel/leadler/${leadId}`);
+  return { ok: true };
+}
+
+/** Hatırlatmayı tamamlandı işaretler. */
+export async function completeFollowUp(leadId: string) {
+  const s = await requireSession();
+  assertCan(s.role, "leads");
+  await prisma.lead.update({
+    where: { id: leadId },
+    data: { followUpDoneAt: new Date() },
+  });
+  revalidatePath(`/panel/leadler/${leadId}`);
+}

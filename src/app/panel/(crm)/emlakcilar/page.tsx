@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Handshake } from "lucide-react";
+import { Handshake, Download } from "lucide-react";
 import { BrokerPerformance } from "@/components/admin/broker-performance";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
@@ -43,7 +43,7 @@ export default async function BrokerPerformancePage() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <h1 className="t-h2 text-ink flex items-center gap-2.5">
           <Handshake size={26} className="text-brand" /> Emlakçı Performansı
         </h1>
@@ -52,6 +52,12 @@ export default async function BrokerPerformancePage() {
           getirdikleri müşteriler.
         </p>
       </div>
+        <a
+          href="/panel/disa-aktar?tur=acenteler"
+          className="inline-flex items-center gap-2 h-11 px-4 rounded-xl text-[0.8125rem] font-semibold text-ink-soft border border-border hover:bg-surface-2 transition-colors shrink-0"
+        >
+          <Download size={15} /> Excel&apos;e aktar
+        </a>
 
       <BrokerPerformance
         projects={projects}

@@ -1,5 +1,6 @@
 import { Header } from "@/components/site/header";
 import { Footer } from "@/components/site/footer";
+import { DwellTracker } from "@/components/site/dwell-tracker";
 import { FloatingActions } from "@/components/site/floating-actions";
 import { PriceGateProvider } from "@/components/site/price-gate";
 import { Assistant } from "@/components/site/assistant";
@@ -27,6 +28,7 @@ export default async function SiteLayout({
       <div className="min-h-dvh flex flex-col">
         <Header />
         <main className="flex-1">{children}</main>
+        <DwellTracker />
         <Footer projects={projects} />
         <Assistant data={assistant} />
         <FloatingActions />

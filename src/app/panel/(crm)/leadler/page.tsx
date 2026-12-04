@@ -1,4 +1,4 @@
-import { Users, Plus } from "lucide-react";
+import { Users, Plus, Download } from "lucide-react";
 import { LeadsView } from "@/components/admin/leads-view";
 import { Button } from "@/components/ui/button";
 import { prisma } from "@/lib/prisma";
@@ -47,9 +47,17 @@ export default async function LeadsPage({ searchParams }: { searchParams: SP }) 
             {leads.length} kayıt · {leads.filter((l) => l.status === "NEW").length} yeni
           </p>
         </div>
-        <Button href="/panel/leadler/yeni">
-          <Plus size={16} /> Yeni Lead
-        </Button>
+        <div className="flex items-center gap-2">
+          <a
+            href="/panel/disa-aktar?tur=leadler"
+            className="inline-flex items-center gap-2 h-11 px-4 rounded-xl text-[0.8125rem] font-semibold text-ink-soft border border-border hover:bg-surface-2 transition-colors"
+          >
+            <Download size={15} /> Excel&apos;e aktar
+          </a>
+          <Button href="/panel/leadler/yeni">
+            <Plus size={16} /> Yeni Lead
+          </Button>
+        </div>
       </div>
 
       <LeadsView

@@ -8,10 +8,14 @@ import type { SessionUser } from "@/lib/auth";
 
 export function Shell({
   user,
+  notifications = [],
+  unread = 0,
   counts,
   children,
 }: {
   user: SessionUser;
+  notifications?: import("@/components/admin/notification-bell").Bildirim[];
+  unread?: number;
   counts?: Record<string, number>;
   children: React.ReactNode;
 }) {
@@ -45,7 +49,7 @@ export function Shell({
       )}
 
       <div className="lg:pl-[248px] flex flex-col min-h-dvh min-w-0">
-        <Topbar user={user} onMenu={() => setOpen(true)} />
+        <Topbar user={user} onMenu={() => setOpen(true)} notifications={notifications} unread={unread} />
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>

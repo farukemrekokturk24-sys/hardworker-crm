@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Shell } from "@/components/admin/shell";
+import { sonBildirimler, okunmamisSayisi, takipHatirlatmalariniIsle } from "@/lib/notify";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -18,6 +19,9 @@ export default async function PanelLayout({
   // Dış emlakçı şirket içi CRM'i göremez.
   if (user.role === "BROKER") redirect("/emlakci");
 
+  // Günü gelen takip hatırlatmaları panel açıldığında bildirime çevrilir.
+  await takipHatirlatmalariniIsle(user.uid);
+
   const [newLeads, todayAppointments, openTasks, unreadMessages] = await Promise.all([
     prisma.lead.count({ where: { status: "NEW", deletedAt: null } }),
     prisma.appointment.count({
@@ -33,9 +37,24 @@ export default async function PanelLayout({
     prisma.contactMessage.count({ where: { handled: false } }),
   ]);
 
+  const [bildirimler, okunmamis] = await Promise.all([
+    sonBildirimler(user.uid),
+    okunmamisSayisi(user.uid),
+  ]);
+
   return (
     <Shell
       user={user}
+      notifications={bildirimler.map((b) => ({
+        id: b.id,
+        kind: b.kind,
+        title: b.title,
+        body: b.body,
+        href: b.href,
+        readAt: b.readAt?.toISOString() ?? null,
+        createdAt: b.createdAt.toISOString(),
+      }))}
+      unread={okunmamis}
       counts={{
         "/panel/leadler": newLeads,
         "/panel/randevular": todayAppointments,

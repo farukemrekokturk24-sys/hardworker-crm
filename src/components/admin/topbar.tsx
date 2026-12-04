@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { Menu, LogOut, ChevronDown, Bell, Search, UserCircle } from "lucide-react";
+import { Menu, LogOut, ChevronDown, Search, UserCircle } from "lucide-react";
+import { NotificationBell, type Bildirim } from "@/components/admin/notification-bell";
 import { logoutAction } from "@/app/panel/(crm)/actions";
 import { Avatar } from "@/components/ui/primitives";
 import { ROLE_LABELS } from "@/lib/constants";
@@ -12,8 +13,12 @@ import type { SessionUser } from "@/lib/auth";
 export function Topbar({
   user,
   onMenu,
+  notifications = [],
+  unread = 0,
 }: {
   user: SessionUser;
+  notifications?: Bildirim[];
+  unread?: number;
   onMenu: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -47,13 +52,7 @@ export function Topbar({
       </form>
 
       <div className="ml-auto flex items-center gap-1.5">
-        <Link
-          href="/panel/gorevler"
-          aria-label="Görevler"
-          className="h-10 w-10 rounded-xl grid place-items-center text-ink-soft hover:text-ink hover:bg-surface-2 transition-colors"
-        >
-          <Bell size={18} />
-        </Link>
+        <NotificationBell items={notifications} unread={unread} />
 
         <div ref={ref} className="relative">
           <button
