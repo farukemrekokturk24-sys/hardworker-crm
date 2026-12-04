@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
-import { Handshake, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { BrokerPerformance } from "@/components/admin/broker-performance";
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/crm";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -43,21 +45,15 @@ export default async function BrokerPerformancePage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h1 className="t-h2 text-ink flex items-center gap-2.5">
-          <Handshake size={26} className="text-brand" /> Emlakçı Performansı
-        </h1>
-        <p className="text-muted mt-1 text-sm">
-          Partner acentelerin paylaştığı sunum linkleri, açılma sayıları ve
-          getirdikleri müşteriler.
-        </p>
-      </div>
-        <a
-          href="/panel/disa-aktar?tur=acenteler"
-          className="inline-flex items-center gap-2 h-11 px-4 rounded-xl text-[0.8125rem] font-semibold text-ink-soft border border-border hover:bg-surface-2 transition-colors shrink-0"
-        >
-          <Download size={15} /> Excel&apos;e aktar
-        </a>
+      <PageHeader
+        title="Emlakçı Performansı"
+        description="Partner acentelerin paylaştığı sunum linkleri, açılma sayıları ve getirdikleri müşteriler."
+        actions={
+          <Button href="/panel/disa-aktar?tur=acenteler" variant="outline" size="sm">
+            <Download size={14} /> Excel
+          </Button>
+        }
+      />
 
       <BrokerPerformance
         projects={projects}
@@ -89,6 +85,7 @@ export default async function BrokerPerformancePage() {
               projectId: l.project?.id ?? null,
               projectName: l.project?.name ?? null,
               clicks: l.clicks,
+              dwellSeconds: l.dwellSeconds,
               lastOpenedAt: l.lastOpenedAt?.toISOString() ?? null,
               createdAt: l.createdAt.toISOString(),
             })),

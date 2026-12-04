@@ -2,8 +2,9 @@
 
 import { useActionState, useMemo, useState, useTransition, useEffect } from "react";
 import Link from "next/link";
-import { Plus, Loader2, Trash2, CheckSquare, Square, AlertCircle, X } from "lucide-react";
-import { Card, CardHeader, Badge, EmptyState, Field, inputClass, textareaClass, selectClass } from "@/components/ui/primitives";
+import { Plus, Loader2, Trash2, CheckSquare, Check, MoreHorizontal, X } from "lucide-react";
+import { Card, CardHeader, EmptyState, Field, inputClass, textareaClass, selectClass } from "@/components/ui/primitives";
+import { Segmented } from "@/components/ui/crm";
 import { Button } from "@/components/ui/button";
 import { createTask, toggleTask, deleteTask, type ActionState } from "@/app/panel/(crm)/actions";
 import { formatDate, cn } from "@/lib/utils";
@@ -21,11 +22,6 @@ type Task = {
   assignedToName: string | null;
 };
 
-const PRIORITY_TONE: Record<string, string> = {
-  HIGH: "bg-rose-50 text-rose-700 ring-rose-200",
-  NORMAL: "bg-sky-50 text-sky-700 ring-sky-200",
-  LOW: "bg-surface-2 text-muted ring-border",
-};
 const PRIORITY_LABEL: Record<string, string> = {
   HIGH: "Yüksek",
   NORMAL: "Normal",
@@ -57,44 +53,69 @@ export function TasksManager({
     [tasks, scope, showDone, currentUserId]
   );
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-xl border border-border bg-surface p-1">
-          {[
-            { v: "mine" as const, label: "Bana atananlar" },
-            { v: "all" as const, label: "Tümü" },
-          ].map((o) => (
-            <button
-              key={o.v}
-              onClick={() => setScope(o.v)}
-              className={cn(
-                "h-9 px-3.5 rounded-lg text-[0.8125rem] font-semibold transition-colors",
-                scope === o.v ? "bg-ink text-white" : "text-ink-soft hover:bg-surface-2"
-              )}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
+  // Gecikmiş · Yaklaşan · Tamamlanan olarak gruplanır; her grup kendi
+  // boş durumunu gösterir, görev kartları ekranı boydan boya kaplamaz.
+  const simdi = new Date();
+  const gecikmis = filtered.filter(
+    (t) => !t.done && t.dueDate && new Date(t.dueDate) < simdi
+  );
+  const yaklasan = filtered.filter(
+    (t) => !t.done && !(t.dueDate && new Date(t.dueDate) < simdi)
+  );
+  const tamamlanan = filtered.filter((t) => t.done);
 
-        <label className="inline-flex items-center gap-2 text-sm text-ink-soft cursor-pointer select-none">
+  const grup = (
+    baslik: string,
+    liste: Task[],
+    bosMetin: string,
+    ton?: "danger"
+  ) =>
+    liste.length === 0 && baslik === "Tamamlanan" ? null : (
+      <section key={baslik} className="space-y-2">
+        <div className="flex items-center gap-2">
+          <h2 className="crm-h2">{baslik}</h2>
+          <span className="text-[0.75rem] tabular-nums text-muted">{liste.length}</span>
+        </div>
+        {liste.length === 0 ? (
+          <p className="rounded-[var(--r-xl)] border border-dashed border-border px-4 py-3 text-[0.8125rem] text-muted">
+            {bosMetin}
+          </p>
+        ) : (
+          <ul className="space-y-1.5">
+            {liste.map((t) => (
+              <TaskItem key={t.id} task={t} vurgu={ton === "danger"} />
+            ))}
+          </ul>
+        )}
+      </section>
+    );
+
+  return (
+    <div className="space-y-5">
+      {/* Tek araç çubuğu */}
+      <div className="flex flex-wrap items-center gap-2 rounded-[var(--r-card)] border border-border bg-surface p-2">
+        <Segmented
+          value={scope}
+          onChange={(v) => setScope(v as "mine" | "all")}
+          options={[
+            { value: "mine", label: "Bana atananlar" },
+            { value: "all", label: "Tümü" },
+          ]}
+        />
+
+        <label className="inline-flex cursor-pointer select-none items-center gap-2 px-1 text-[0.8125rem] text-ink-soft">
           <input
             type="checkbox"
             checked={showDone}
             onChange={(e) => setShowDone(e.target.checked)}
-            className="h-4 w-4 rounded border-border-strong accent-[var(--brand)]"
+            className="h-3.5 w-3.5 rounded border-border-strong accent-[var(--ink)]"
           />
-          Tamamlananları göster
+          Tamamlananlar
         </label>
 
-        <Button
-          size="sm"
-          className="ml-auto"
-          onClick={() => setShowForm((v) => !v)}
-        >
-          {showForm ? <X size={15} /> : <Plus size={15} />}
-          {showForm ? "Kapat" : "Yeni Görev"}
+        <Button size="sm" className="ml-auto" onClick={() => setShowForm((v) => !v)}>
+          {showForm ? <X size={14} /> : <Plus size={14} />}
+          {showForm ? "Kapat" : "Yeni görev"}
         </Button>
       </div>
 
@@ -115,7 +136,7 @@ export function TasksManager({
       {filtered.length === 0 ? (
         <Card>
           <EmptyState
-            icon={<CheckSquare size={22} />}
+            icon={<CheckSquare size={20} />}
             title="Görev yok"
             description={
               scope === "mine"
@@ -125,25 +146,27 @@ export function TasksManager({
           />
         </Card>
       ) : (
-        <ul className="space-y-2.5">
-          {filtered.map((t) => (
-            <TaskItem key={t.id} task={t} />
-          ))}
-        </ul>
+        <div className="max-w-3xl space-y-6">
+          {grup("Gecikmiş", gecikmis, "Gecikmiş görev yok.", "danger")}
+          {grup("Yaklaşan", yaklasan, "Bekleyen görev yok.")}
+          {showDone && grup("Tamamlanan", tamamlanan, "Tamamlanmış görev yok.")}
+        </div>
       )}
     </div>
   );
 }
 
-function TaskItem({ task }: { task: Task }) {
+function TaskItem({ task, vurgu }: { task: Task; vurgu?: boolean }) {
   const [pending, start] = useTransition();
+  const [menu, setMenu] = useState(false);
   const overdue = !task.done && task.dueDate && new Date(task.dueDate) < new Date();
 
   return (
     <li
       className={cn(
-        "card p-4 flex items-start gap-3.5 transition-opacity",
-        task.done && "opacity-60"
+        "group flex items-start gap-3 rounded-[var(--r-xl)] border px-3.5 py-3 transition-colors",
+        vurgu && overdue ? "border-[var(--danger-line)] bg-[var(--danger-bg)]/50" : "border-border bg-surface",
+        task.done && "opacity-55"
       )}
     >
       <button
@@ -151,65 +174,90 @@ function TaskItem({ task }: { task: Task }) {
         onClick={() => start(() => { toggleTask(task.id); })}
         aria-label={task.done ? "Geri al" : "Tamamlandı işaretle"}
         className={cn(
-          "shrink-0 mt-0.5 transition-colors",
-          task.done ? "text-emerald-600" : "text-muted hover:text-brand"
+          "mt-[0.0625rem] grid h-[1.125rem] w-[1.125rem] shrink-0 place-items-center rounded-[0.3125rem] border transition-colors",
+          task.done
+            ? "border-[var(--ok)] bg-[var(--ok)] text-white"
+            : "border-border-strong text-transparent hover:border-ink"
         )}
       >
         {pending ? (
-          <Loader2 size={19} className="animate-spin" />
-        ) : task.done ? (
-          <CheckSquare size={19} />
+          <Loader2 size={11} className="animate-spin text-muted" />
         ) : (
-          <Square size={19} />
+          <Check size={11} strokeWidth={3} />
         )}
       </button>
 
       <div className="min-w-0 flex-1">
-        <p className={cn("font-medium text-ink", task.done && "line-through text-muted")}>
+        <p className={cn("text-[0.875rem] leading-snug text-ink", task.done && "text-muted line-through")}>
           {task.title}
         </p>
         {task.detail && (
-          <p className="text-sm text-muted mt-1 leading-relaxed">{task.detail}</p>
+          <p className="mt-1 text-[0.8125rem] leading-relaxed text-muted">{task.detail}</p>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 mt-2.5">
-          <Badge tone={PRIORITY_TONE[task.priority]}>{PRIORITY_LABEL[task.priority]}</Badge>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.75rem] text-muted">
+          {task.priority !== "NORMAL" && (
+            <span className="inline-flex items-center gap-1">
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  task.priority === "HIGH" ? "bg-[var(--danger)]" : "bg-border-strong"
+                )}
+              />
+              {PRIORITY_LABEL[task.priority]}
+            </span>
+          )}
           {task.dueDate && (
             <span
               className={cn(
-                "inline-flex items-center gap-1 text-[0.75rem] font-medium num",
-                overdue ? "text-rose-600" : "text-muted"
+                "tabular-nums",
+                overdue ? "font-medium text-[var(--danger)]" : undefined
               )}
             >
-              {overdue && <AlertCircle size={12} />}
               {formatDate(task.dueDate)}
             </span>
           )}
           {task.leadName && (
             <Link
               href={`/panel/leadler/${task.leadId}`}
-              className="text-[0.75rem] font-medium text-brand hover:text-brand-600"
+              className="text-ink-soft transition-colors hover:text-ink hover:underline"
             >
               {task.leadName}
             </Link>
           )}
-          {task.assignedToName && (
-            <span className="text-[0.75rem] text-muted">· {task.assignedToName}</span>
-          )}
+          {task.assignedToName && <span>{task.assignedToName}</span>}
         </div>
       </div>
 
-      <button
-        disabled={pending}
-        onClick={() => {
-          if (!confirm("Bu görev silinsin mi?")) return;
-          start(() => { deleteTask(task.id); });
-        }}
-        aria-label="Sil"
-        className="shrink-0 h-8 w-8 rounded-lg grid place-items-center text-muted hover:text-rose-600 hover:bg-rose-50 transition-colors"
-      >
-        <Trash2 size={15} />
-      </button>
+      {/* Yıkıcı eylem bağlam menüsünde; yanlışlıkla tıklanmaz */}
+      <div className="relative shrink-0">
+        <button
+          onClick={() => setMenu((v) => !v)}
+          aria-label="Görev işlemleri"
+          aria-expanded={menu}
+          className="grid h-7 w-7 place-items-center rounded-md text-muted opacity-0 transition-opacity hover:bg-surface-2 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <MoreHorizontal size={15} />
+        </button>
+        {menu && (
+          <>
+            <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
+            <div className="anim-scale absolute right-0 top-8 z-20 w-40 origin-top-right rounded-lg border border-border bg-surface p-1 shadow-[0_12px_32px_-16px_rgb(20_20_20/0.3)]">
+              <button
+                disabled={pending}
+                onClick={() => {
+                  setMenu(false);
+                  if (!confirm("Bu görev silinsin mi? Bu işlem geri alınamaz.")) return;
+                  start(() => { deleteTask(task.id); });
+                }}
+                className="flex h-8 w-full items-center gap-2 rounded px-2 text-[0.8125rem] text-[var(--danger)] transition-colors hover:bg-[var(--danger-bg)]"
+              >
+                <Trash2 size={13} /> Görevi sil
+              </button>
+            </div>
+          </>
+        )}
+      </div>
     </li>
   );
 }
@@ -276,7 +324,7 @@ function NewTaskForm({
         <textarea name="detail" rows={2} className={textareaClass} />
       </Field>
 
-      {state.error && <p className="text-sm text-rose-600 font-medium">{state.error}</p>}
+      {state.error && <p className="text-sm font-medium text-[var(--danger)]">{state.error}</p>}
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onDone}>Vazgeç</Button>

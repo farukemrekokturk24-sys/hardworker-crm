@@ -1,16 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
   Link2, MousePointerClick, Users, TrendingUp, ChevronDown, Search, Trophy,
 } from "lucide-react";
 import { Card, CardHeader, Badge, StatCard, EmptyState, Avatar, inputClass, selectClass } from "@/components/ui/primitives";
-import { formatPrice, timeAgo, avatarTone, pct, cn } from "@/lib/utils";
+import { formatPrice, timeAgo, avatarTone, pct, cn, sureKisa } from "@/lib/utils";
 
 type LinkRow = {
   id: string; token: string; label: string | null;
   projectId: string | null; projectName: string | null;
-  clicks: number; lastOpenedAt: string | null; createdAt: string;
+  clicks: number; dwellSeconds: number; lastOpenedAt: string | null; createdAt: string;
 };
 type Broker = {
   id: string; name: string; company: string | null; email: string;
@@ -44,6 +44,7 @@ export function BrokerPerformance({
           ...b,
           links,
           clicks: links.reduce((s, l) => s + l.clicks, 0),
+          dwell: links.reduce((s, l) => s + l.dwellSeconds, 0),
           linkCount: links.length,
         };
       })
@@ -62,6 +63,7 @@ export function BrokerPerformance({
       brokers: rows.length,
       links: rows.reduce((s, b) => s + b.linkCount, 0),
       clicks: rows.reduce((s, b) => s + b.clicks, 0),
+      dwell: rows.reduce((s, b) => s + b.dwell, 0),
       leads: rows.reduce((s, b) => s + b.leadCount, 0),
       revenue: rows.reduce((s, b) => s + b.revenue, 0),
     }),
@@ -93,7 +95,7 @@ export function BrokerPerformance({
         <StatCard
           label="Toplam Açılma"
           value={totals.clicks}
-          sub={totals.links ? `link başına ${Math.round(totals.clicks / totals.links)}` : undefined}
+          sub={totals.dwell ? `toplam okuma ${sureKisa(totals.dwell)}` : undefined}
           icon={<MousePointerClick size={20} />}
           tone="amber"
         />
@@ -106,19 +108,21 @@ export function BrokerPerformance({
         />
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+      <div className="flex flex-col gap-2 rounded-[var(--r-card)] border border-border bg-surface p-2 sm:flex-row">
+        <div className="relative flex-1">
+          <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Acente ara…"
-            className={cn(inputClass, "pl-10")}
+            aria-label="Acente ara"
+            className="h-9 w-full rounded-lg bg-transparent pl-8 pr-2 text-[0.8125rem] text-ink outline-none placeholder:text-muted"
           />
         </div>
         <select
           value={projectFilter}
           onChange={(e) => setProjectFilter(e.target.value)}
+          aria-label="Proje"
           className={cn(selectClass, "sm:max-w-[240px]")}
         >
           <option value="ALL">Tüm projeler</option>
@@ -143,6 +147,7 @@ export function BrokerPerformance({
                 <th>Sorumlu</th>
                 <th>Link</th>
                 <th>Açılma</th>
+                <th>Okuma süresi</th>
                 <th>Müşteri</th>
                 <th>Kazanılan</th>
                 <th className="text-right">Ciro</th>
@@ -150,9 +155,9 @@ export function BrokerPerformance({
             </thead>
             <tbody>
               {rows.map((b, i) => (
-                <>
+                // Fragment'e key gerekir; aksi hâlde React listede uyarı verir.
+                <Fragment key={b.id}>
                   <tr
-                    key={b.id}
                     onClick={() => setOpen(open === b.id ? null : b.id)}
                     className={cn("cursor-pointer", !b.active && "opacity-60")}
                   >
@@ -197,6 +202,7 @@ export function BrokerPerformance({
                     <td>
                       <span className="num font-semibold text-ink">{b.clicks}</span>
                     </td>
+                    <td className="text-[0.8125rem] text-ink-soft">{sureKisa(b.dwell)}</td>
                     <td className="num">{b.leadCount}</td>
                     <td>
                       <span className="num font-medium">{b.won}</span>
@@ -281,7 +287,7 @@ export function BrokerPerformance({
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               ))}
             </tbody>
           </table>

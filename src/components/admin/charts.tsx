@@ -2,25 +2,30 @@
 
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend, BarChart, Bar, CartesianGrid,
+  BarChart, Bar, CartesianGrid,
 } from "recharts";
 
-const BRAND = "#126fb2";
+/* ==========================================================================
+   Panel grafikleri
+   Tek renkli, sakin bir dil: ızgara çok soluk, eksen etiketleri küçük,
+   süsleme yok. Renk yalnızca anlam taşıdığında kullanılır.
+   ========================================================================== */
 
-const PALETTE = [
-  "#126fb2", "#2f9e8f", "#c9a227", "#8b5cf6",
-  "#ef4444", "#06b6d4", "#f97316", "#64748b", "#ec4899",
-];
+const INK = "#141414";
+const MUTED = "#737373";
+const GRID = "#ececea";
 
-const axisStyle = { fontSize: 11, fill: "#6b7684" };
+const axisStyle = { fontSize: 11, fill: MUTED };
 
 const tooltipStyle = {
-  borderRadius: 12,
-  border: "1px solid #e2e6ec",
-  boxShadow: "0 8px 24px -12px rgb(15 23 34 / 0.25)",
-  fontSize: 13,
-  padding: "8px 12px",
+  borderRadius: 10,
+  border: "1px solid #e8e8e5",
+  boxShadow: "0 12px 32px -16px rgb(20 20 20 / 0.25)",
+  fontSize: 12,
+  padding: "6px 10px",
+  color: INK,
 };
+const tooltipLabelStyle = { color: MUTED, fontSize: 11, marginBottom: 2 };
 
 export function LeadTrendChart({
   data,
@@ -28,29 +33,46 @@ export function LeadTrendChart({
   data: { label: string; leads: number }[];
 }) {
   return (
-    <div className="h-[240px] w-full">
+    <div className="h-[220px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 4, right: 4, left: -22, bottom: 0 }}>
+        <AreaChart data={data} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
           <defs>
             <linearGradient id="leadFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={BRAND} stopOpacity={0.28} />
-              <stop offset="100%" stopColor={BRAND} stopOpacity={0.02} />
+              <stop offset="0%" stopColor={INK} stopOpacity={0.1} />
+              <stop offset="100%" stopColor={INK} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#eef1f5" vertical={false} />
-          <XAxis dataKey="label" tick={axisStyle} tickLine={false} axisLine={false} />
-          <YAxis tick={axisStyle} tickLine={false} axisLine={false} allowDecimals={false} width={38} />
+          <CartesianGrid stroke={GRID} vertical={false} />
+          <XAxis
+            dataKey="label"
+            tick={axisStyle}
+            tickLine={false}
+            axisLine={false}
+            interval="preserveStartEnd"
+            minTickGap={24}
+          />
+          <YAxis
+            tick={axisStyle}
+            tickLine={false}
+            axisLine={false}
+            allowDecimals={false}
+            width={32}
+          />
           <Tooltip
             contentStyle={tooltipStyle}
+            labelStyle={tooltipLabelStyle}
+            cursor={{ stroke: "#d6d6d0", strokeWidth: 1 }}
             formatter={(v) => [`${Number(v ?? 0)} lead`, ""]}
             labelFormatter={(l) => `${l} haftası`}
           />
           <Area
             type="monotone"
             dataKey="leads"
-            stroke={BRAND}
-            strokeWidth={2.5}
+            stroke={INK}
+            strokeWidth={1.75}
             fill="url(#leadFill)"
+            dot={false}
+            activeDot={{ r: 3, fill: INK, strokeWidth: 0 }}
           />
         </AreaChart>
       </ResponsiveContainer>
@@ -58,50 +80,55 @@ export function LeadTrendChart({
   );
 }
 
-export function SourcePieChart({
+/**
+ * Lead kaynakları — çok renkli halka yerine sıralı yatay çubuklar.
+ * Okuması kolay: en çok getiren kaynak en üstte, pay yüzdesi sağda.
+ */
+export function SourceRankBars({
   data,
+  max = 7,
 }: {
   data: { name: string; value: number }[];
+  max?: number;
 }) {
   if (!data.length) {
     return (
-      <div className="h-[240px] grid place-items-center text-sm text-muted">
-        Veri yok
-      </div>
+      <p className="px-5 py-10 text-center text-sm text-muted">Henüz veri yok.</p>
     );
   }
+  const sirali = [...data].sort((a, b) => b.value - a.value);
+  const toplam = sirali.reduce((t, s) => t + s.value, 0) || 1;
+  const enBuyuk = sirali[0].value || 1;
+  const gosterilen = sirali.slice(0, max);
+  const kalan = sirali.slice(max);
+  const kalanToplam = kalan.reduce((t, s) => t + s.value, 0);
+
+  const satir = (ad: string, deger: number, oran: number) => (
+    <li key={ad} className="flex items-center gap-3">
+      <span className="w-[42%] shrink-0 truncate text-[0.8125rem] text-ink-soft" title={ad}>
+        {ad}
+      </span>
+      <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2">
+        <span
+          className="block h-full rounded-full bg-ink/70"
+          style={{ width: `${Math.max(oran, 3)}%` }}
+        />
+      </span>
+      <span className="w-14 shrink-0 text-right text-[0.8125rem] tabular-nums text-ink">
+        {deger}
+        <span className="ml-1 text-[0.6875rem] text-muted">
+          %{Math.round((deger / toplam) * 100)}
+        </span>
+      </span>
+    </li>
+  );
+
   return (
-    <div className="h-[240px] w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
-          <Pie
-            data={data}
-            dataKey="value"
-            nameKey="name"
-            cx="50%"
-            cy="45%"
-            innerRadius={48}
-            outerRadius={72}
-            paddingAngle={2}
-            stroke="none"
-          >
-            {data.map((_, i) => (
-              <Cell key={i} fill={PALETTE[i % PALETTE.length]} />
-            ))}
-          </Pie>
-          <Tooltip contentStyle={tooltipStyle} />
-          <Legend
-            verticalAlign="bottom"
-            height={48}
-            iconType="circle"
-            iconSize={8}
-            formatter={(v) => (
-              <span style={{ fontSize: 11, color: "#3b4452" }}>{v}</span>
-            )}
-          />
-        </PieChart>
-      </ResponsiveContainer>
-    </div>
+    <ul className="space-y-2.5">
+      {gosterilen.map((s) => satir(s.name, s.value, (s.value / enBuyuk) * 100))}
+      {kalanToplam > 0 &&
+        satir(`Diğer (${kalan.length})`, kalanToplam, (kalanToplam / enBuyuk) * 100)}
+    </ul>
   );
 }
 
@@ -111,14 +138,18 @@ export function StatusBarChart({
   data: { name: string; value: number }[];
 }) {
   return (
-    <div className="h-[280px] w-full">
+    <div className="h-[260px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 4, right: 4, left: -22, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#eef1f5" vertical={false} />
+        <BarChart data={data} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
+          <CartesianGrid stroke={GRID} vertical={false} />
           <XAxis dataKey="name" tick={axisStyle} tickLine={false} axisLine={false} />
-          <YAxis tick={axisStyle} tickLine={false} axisLine={false} allowDecimals={false} width={38} />
-          <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "#eef1f5" }} />
-          <Bar dataKey="value" fill={BRAND} radius={[6, 6, 0, 0]} maxBarSize={48} />
+          <YAxis tick={axisStyle} tickLine={false} axisLine={false} allowDecimals={false} width={32} />
+          <Tooltip
+            contentStyle={tooltipStyle}
+            labelStyle={tooltipLabelStyle}
+            cursor={{ fill: "#f2f2f0" }}
+          />
+          <Bar dataKey="value" fill={INK} radius={[4, 4, 0, 0]} maxBarSize={36} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -131,24 +162,25 @@ export function RevenueBarChart({
   data: { name: string; value: number }[];
 }) {
   return (
-    <div className="h-[280px] w-full">
+    <div className="h-[260px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 4, right: 4, left: 6, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#eef1f5" vertical={false} />
+        <BarChart data={data} margin={{ top: 6, right: 6, left: 4, bottom: 0 }}>
+          <CartesianGrid stroke={GRID} vertical={false} />
           <XAxis dataKey="name" tick={axisStyle} tickLine={false} axisLine={false} />
           <YAxis
             tick={axisStyle}
             tickLine={false}
             axisLine={false}
-            width={60}
+            width={56}
             tickFormatter={(v) => `£${Math.round(v / 1000)}K`}
           />
           <Tooltip
             contentStyle={tooltipStyle}
+            labelStyle={tooltipLabelStyle}
             formatter={(v) => [`£${new Intl.NumberFormat("tr-TR").format(Number(v ?? 0))}`, "Tutar"]}
-            cursor={{ fill: "#eef1f5" }}
+            cursor={{ fill: "#f2f2f0" }}
           />
-          <Bar dataKey="value" fill="#2f9e8f" radius={[6, 6, 0, 0]} maxBarSize={56} />
+          <Bar dataKey="value" fill="#3f7d5c" radius={[4, 4, 0, 0]} maxBarSize={40} />
         </BarChart>
       </ResponsiveContainer>
     </div>

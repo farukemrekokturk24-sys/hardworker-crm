@@ -36,10 +36,9 @@ export default async function UnitsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="t-h2 text-ink flex items-center gap-2.5">
-          <Layers size={26} className="text-brand" /> Daire Envanteri
+        <h1 className="crm-h1">Daire Envanteri
         </h1>
-        <p className="text-muted mt-1 text-sm">
+        <p className="crm-sub mt-1">
           {units.length} daire ·{" "}
           {units.filter((u) => u.status === "AVAILABLE").length} satışta ·{" "}
           {units.filter((u) => u.status === "RESERVED").length} rezerve ·{" "}

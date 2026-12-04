@@ -239,7 +239,7 @@ export function ProjectImages({
 
               {isCover && (
                 <Badge
-                  tone="bg-brand text-white ring-brand"
+                  tone="bg-ink text-white ring-ink"
                   className="absolute top-1.5 left-1.5 !text-white shadow"
                 >
                   <Star size={10} /> Kapak

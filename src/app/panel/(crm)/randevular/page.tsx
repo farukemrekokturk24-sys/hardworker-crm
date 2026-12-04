@@ -58,10 +58,8 @@ export default async function AppointmentsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="t-h2 text-ink flex items-center gap-2.5">
-          <CalendarDays size={26} className="text-brand" /> Randevular
-        </h1>
-        <p className="text-muted mt-1 text-sm">
+        <h1 className="crm-h1">Randevular</h1>
+        <p className="crm-sub mt-1">
           {groups[0].items.length} bugün · {groups[1].items.length} yaklaşan
         </p>
       </div>
@@ -92,7 +90,7 @@ export default async function AppointmentsPage() {
                             <div className="flex flex-wrap items-center gap-2">
                               <Link
                                 href={`/panel/leadler/${a.lead.id}`}
-                                className="font-semibold text-ink hover:text-brand transition-colors"
+                                className="text-sm font-medium text-ink hover:underline"
                               >
                                 {a.lead.name}
                               </Link>
@@ -103,8 +101,8 @@ export default async function AppointmentsPage() {
 
                             <p
                               className={cn(
-                                "flex items-center gap-1.5 text-sm font-semibold mt-1.5 num",
-                                past && a.status === "SCHEDULED" ? "text-rose-600" : "text-brand"
+                                "mt-1.5 flex items-center gap-1.5 text-[0.8125rem] font-medium tabular-nums",
+                                past && a.status === "SCHEDULED" ? "text-[var(--danger)]" : "text-ink"
                               )}
                             >
                               <Clock size={14} />
@@ -134,9 +132,9 @@ export default async function AppointmentsPage() {
                             <a
                               href={`tel:${a.lead.phone}`}
                               title={prettyPhone(a.lead.phone)}
-                              className="h-10 w-10 rounded-xl grid place-items-center text-brand bg-brand-50 hover:bg-brand-100 transition-colors"
+                              className="grid h-9 w-9 place-items-center rounded-lg border border-border text-ink-soft transition-colors hover:bg-surface-2"
                             >
-                              <Phone size={17} />
+                              <Phone size={15} />
                             </a>
                             <AppointmentStatusControl id={a.id} value={a.status} />
                           </div>

@@ -6,11 +6,12 @@ import {
   Search, LayoutList, Columns3, Phone, Flame, ChevronDown,
   Eye, CalendarDays, MessageSquare, SlidersHorizontal, X,
 } from "lucide-react";
-import { Badge, EmptyState, Avatar, inputClass, selectClass } from "@/components/ui/primitives";
+import { Badge, EmptyState, Avatar, selectClass } from "@/components/ui/primitives";
+import { Segmented } from "@/components/ui/crm";
 import { updateLeadStatus, assignLead } from "@/app/panel/(crm)/actions";
 import {
   LEAD_STATUSES, LEAD_STATUS_LABELS, LEAD_STATUS_COLORS, LEAD_SOURCE_LABELS,
-  LEAD_TEMP_LABELS, LEAD_TEMP_TONE, KANBAN_COLUMNS, LEAD_SOURCES,
+  LEAD_TEMP_LABELS, LEAD_TEMP_TONE, LEAD_SOURCES,
 } from "@/lib/constants";
 import { prettyPhone, timeAgo, formatPrice, avatarTone, cn } from "@/lib/utils";
 import { LeadKanban } from "./leads-kanban";
@@ -79,108 +80,140 @@ export function LeadsView({
     });
   }, [leads, status, temp, source, assigned, q]);
 
-  const activeFilters =
-    (status !== "ALL" ? 1 : 0) + (temp !== "ALL" ? 1 : 0) +
-    (source !== "ALL" ? 1 : 0) + (assigned !== "ALL" ? 1 : 0);
+  // Etkin filtreler kullanıcıya tek tek gösterilir ve tek tıkla kaldırılır.
+  const etkin: { id: string; label: string; temizle: () => void }[] = [];
+  if (status !== "ALL")
+    etkin.push({ id: "s", label: LEAD_STATUS_LABELS[status] ?? status, temizle: () => setStatus("ALL") });
+  if (temp !== "ALL")
+    etkin.push({ id: "t", label: LEAD_TEMP_LABELS[temp] ?? temp, temizle: () => setTemp("ALL") });
+  if (source !== "ALL")
+    etkin.push({ id: "k", label: LEAD_SOURCE_LABELS[source] ?? source, temizle: () => setSource("ALL") });
+  if (assigned !== "ALL")
+    etkin.push({
+      id: "a",
+      label: assigned === "NONE" ? "Atanmamış" : users.find((u) => u.id === assigned)?.name ?? "Sorumlu",
+      temizle: () => setAssigned("ALL"),
+    });
+
+  const hepsiniTemizle = () => {
+    setStatus("ALL"); setTemp("ALL"); setSource("ALL"); setAssigned("ALL");
+  };
 
   return (
-    <div className="space-y-4">
-      {/* Araç çubuğu */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="İsim, telefon, e-posta veya referans no ara..."
-            className={cn(inputClass, "pl-10")}
+    <div className="space-y-3">
+      {/* ——————————————————————————— Tek araç çubuğu */}
+      <div className="rounded-[var(--r-card)] border border-border bg-surface">
+        <div className="flex flex-wrap items-center gap-2 p-2">
+          <div className="relative min-w-[12rem] flex-1">
+            <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="İsim, telefon, e-posta veya referans no ara..."
+              aria-label="Lead ara"
+              className="h-9 w-full rounded-lg bg-transparent pl-8 pr-2 text-[0.8125rem] text-ink outline-none placeholder:text-muted"
+            />
+            {q && (
+              <button
+                onClick={() => setQ("")}
+                aria-label="Aramayı temizle"
+                className="absolute right-1.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded text-muted hover:text-ink"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+
+          <button
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+            className={cn(
+              "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[0.8125rem] font-medium transition-colors",
+              showFilters || etkin.length
+                ? "border-border-strong bg-surface-2 text-ink"
+                : "border-border text-ink-soft hover:bg-surface-2"
+            )}
+          >
+            <SlidersHorizontal size={14} />
+            Filtre
+            {etkin.length > 0 && (
+              <span className="rounded bg-ink px-1 text-[0.625rem] font-semibold tabular-nums text-white">
+                {etkin.length}
+              </span>
+            )}
+          </button>
+
+          <Segmented
+            className="shrink-0"
+            value={view}
+            onChange={(v) => setView(v as "list" | "kanban")}
+            options={[
+              { value: "list", label: (<><LayoutList size={14} /><span className="hidden sm:inline">Liste</span></>) },
+              { value: "kanban", label: (<><Columns3 size={14} /><span className="hidden sm:inline">Kanban</span></>) },
+            ]}
           />
         </div>
 
-        <button
-          onClick={() => setShowFilters((v) => !v)}
-          className={cn(
-            "inline-flex items-center gap-2 h-11 px-4 rounded-xl text-sm font-semibold border transition-colors shrink-0",
-            activeFilters > 0 || showFilters
-              ? "border-brand bg-brand-50 text-brand"
-              : "border-border bg-surface text-ink-soft hover:border-brand/40"
-          )}
-        >
-          <SlidersHorizontal size={16} />
-          Filtreler
-          {activeFilters > 0 && (
-            <span className="num text-[0.6875rem] font-bold bg-brand text-white px-1.5 rounded-full">
-              {activeFilters}
-            </span>
-          )}
-        </button>
-
-        <div className="flex rounded-xl border border-border bg-surface p-1 shrink-0">
-          {[
-            { v: "list" as const, icon: LayoutList, label: "Liste" },
-            { v: "kanban" as const, icon: Columns3, label: "Kanban" },
-          ].map((opt) => (
-            <button
-              key={opt.v}
-              onClick={() => setView(opt.v)}
-              className={cn(
-                "inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-[0.8125rem] font-semibold transition-colors",
-                view === opt.v ? "bg-ink text-white" : "text-ink-soft hover:bg-surface-2"
-              )}
-            >
-              <opt.icon size={15} />
-              <span className="hidden sm:inline">{opt.label}</span>
-            </button>
-          ))}
-        </div>
+        {showFilters && (
+          <div className="anim-fade grid gap-2 border-t border-border p-2 sm:grid-cols-2 lg:grid-cols-4">
+            <select value={status} onChange={(e) => setStatus(e.target.value)} className={selectClass} aria-label="Aşama">
+              <option value="ALL">Tüm aşamalar</option>
+              {LEAD_STATUSES.map((s) => (
+                <option key={s.key} value={s.key}>{s.label}</option>
+              ))}
+            </select>
+            <select value={temp} onChange={(e) => setTemp(e.target.value)} className={selectClass} aria-label="Sıcaklık">
+              <option value="ALL">Tüm sıcaklıklar</option>
+              {Object.entries(LEAD_TEMP_LABELS).map(([k, v]) => (
+                <option key={k} value={k}>{v}</option>
+              ))}
+            </select>
+            <select value={source} onChange={(e) => setSource(e.target.value)} className={selectClass} aria-label="Kaynak">
+              <option value="ALL">Tüm kaynaklar</option>
+              {LEAD_SOURCES.map((s) => (
+                <option key={s.key} value={s.key}>{s.label}</option>
+              ))}
+            </select>
+            <select value={assigned} onChange={(e) => setAssigned(e.target.value)} className={selectClass} aria-label="Sorumlu">
+              <option value="ALL">Tüm sorumlular</option>
+              <option value="NONE">Atanmamış</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>{u.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
-      {showFilters && (
-        <div className="card p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 anim-fade">
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className={selectClass}>
-            <option value="ALL">Tüm durumlar</option>
-            {LEAD_STATUSES.map((s) => (
-              <option key={s.key} value={s.key}>{s.label}</option>
-            ))}
-          </select>
-          <select value={temp} onChange={(e) => setTemp(e.target.value)} className={selectClass}>
-            <option value="ALL">Tüm sıcaklıklar</option>
-            {Object.entries(LEAD_TEMP_LABELS).map(([k, v]) => (
-              <option key={k} value={k}>{v}</option>
-            ))}
-          </select>
-          <select value={source} onChange={(e) => setSource(e.target.value)} className={selectClass}>
-            <option value="ALL">Tüm kaynaklar</option>
-            {LEAD_SOURCES.map((s) => (
-              <option key={s.key} value={s.key}>{s.label}</option>
-            ))}
-          </select>
-          <select value={assigned} onChange={(e) => setAssigned(e.target.value)} className={selectClass}>
-            <option value="ALL">Tüm sorumlular</option>
-            <option value="NONE">Atanmamış</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>{u.name}</option>
-            ))}
-          </select>
-          {activeFilters > 0 && (
-            <button
-              onClick={() => { setStatus("ALL"); setTemp("ALL"); setSource("ALL"); setAssigned("ALL"); }}
-              className="sm:col-span-2 lg:col-span-4 inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-muted hover:text-ink h-9"
-            >
-              <X size={14} /> Filtreleri temizle
-            </button>
-          )}
-        </div>
-      )}
-
-      <p className="text-sm text-muted">
-        <strong className="text-ink num">{filtered.length}</strong> lead gösteriliyor
-      </p>
+      {/* ——————————————————————————— Etkin filtreler + sayaç */}
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-[0.8125rem] text-muted">
+          <span className="font-medium tabular-nums text-ink">{filtered.length}</span> lead
+        </p>
+        {etkin.map((f) => (
+          <button
+            key={f.id}
+            onClick={f.temizle}
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-[0.1875rem] text-[0.6875rem] font-medium text-ink-soft transition-colors hover:border-border-strong hover:text-ink"
+          >
+            {f.label}
+            <X size={11} />
+          </button>
+        ))}
+        {etkin.length > 1 && (
+          <button
+            onClick={hepsiniTemizle}
+            className="text-[0.6875rem] font-medium text-muted transition-colors hover:text-ink"
+          >
+            Hepsini temizle
+          </button>
+        )}
+      </div>
 
       {filtered.length === 0 ? (
         <div className="card">
           <EmptyState
-            icon={<Search size={22} />}
+            icon={<Search size={20} />}
             title="Sonuç bulunamadı"
             description="Arama veya filtreleri değiştirerek tekrar deneyin."
           />
@@ -207,55 +240,61 @@ function LeadList({
 }) {
   return (
     <>
-      {/* Masaüstü */}
-      <div className="hidden lg:block card overflow-hidden">
-        <div className="overflow-x-auto thin-scroll">
+      {/* Masaüstü tablosu — dikey ayraç yok, satır aralığı rahat */}
+      <div className="card hidden overflow-hidden lg:block">
+        <div className="crm-scroll-x thin-scroll">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Lead</th>
+                <th className="pl-5">Lead</th>
                 <th>Kaynak</th>
                 <th>Proje</th>
-                <th>Bütçe</th>
-                <th>Durum</th>
+                <th className="text-right">Bütçe</th>
+                <th>Aşama</th>
                 <th>Sorumlu</th>
-                <th>Etkileşim</th>
-                <th>Son hareket</th>
+                <th className="text-right">Etkileşim</th>
+                <th className="pr-5 text-right">Son hareket</th>
               </tr>
             </thead>
             <tbody>
               {leads.map((l) => (
                 <tr key={l.id}>
-                  <td>
-                    <div className="flex items-center gap-3">
-                      <Avatar name={l.name} size="sm" tone={avatarTone(l.id)} />
+                  <td className="pl-5">
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={l.name} size="sm" tone={avatarTone(l.id)} className="h-8 w-8" />
                       <div className="min-w-0">
                         <Link
                           href={`/panel/leadler/${l.id}`}
-                          className="font-semibold text-ink hover:text-brand transition-colors block truncate"
+                          className="flex items-center gap-1.5 truncate text-[0.875rem] font-medium text-ink hover:underline"
                         >
-                          {l.name}
+                          <span className="truncate">{l.name}</span>
+                          {l.temp === "HOT" && (
+                            <Flame size={12} className="shrink-0 text-[var(--danger)]" />
+                          )}
                         </Link>
                         <a
                           href={`tel:${l.phone}`}
-                          className="text-xs text-muted num hover:text-brand transition-colors"
+                          className="block whitespace-nowrap text-xs tabular-nums text-muted transition-colors hover:text-ink"
                         >
                           {prettyPhone(l.phone)}
                         </a>
                       </div>
-                      {l.temp === "HOT" && (
-                        <Flame size={14} className="text-rose-500 shrink-0" />
-                      )}
                     </div>
                   </td>
-                  <td className="text-ink-soft text-[0.8125rem]">
-                    {LEAD_SOURCE_LABELS[l.source] ?? l.source}
+                  <td>
+                    <span className="block max-w-[9rem] truncate">
+                      {LEAD_SOURCE_LABELS[l.source] ?? l.source}
+                    </span>
                     {l.country && (
-                      <span className="block text-[0.6875rem] text-muted">{l.country}</span>
+                      <span className="block truncate text-[0.6875rem] text-muted">{l.country}</span>
                     )}
                   </td>
-                  <td className="text-ink-soft text-[0.8125rem]">{l.projectName ?? "—"}</td>
-                  <td className="text-[0.8125rem] num text-ink-soft">
+                  <td>
+                    <span className="block max-w-[10rem] truncate" title={l.projectName ?? undefined}>
+                      {l.projectName ?? "—"}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap text-right tabular-nums">
                     {l.budgetMax ? formatPrice(l.budgetMax) : "—"}
                   </td>
                   <td>
@@ -265,25 +304,23 @@ function LeadList({
                     {canAssign ? (
                       <AssignSelect leadId={l.id} value={l.assignedToId} users={users} />
                     ) : (
-                      <span className="text-[0.8125rem] text-ink-soft">
-                        {l.assignedToName ?? "—"}
-                      </span>
+                      <span className="block max-w-[9rem] truncate">{l.assignedToName ?? "—"}</span>
                     )}
                   </td>
                   <td>
-                    <div className="flex items-center gap-2.5 text-muted">
-                      <span className="inline-flex items-center gap-1 text-[0.75rem]" title="Aktivite">
-                        <MessageSquare size={12} /> <span className="num">{l.activityCount}</span>
+                    <div className="flex items-center justify-end gap-2 text-muted">
+                      <span className="inline-flex items-center gap-1 text-[0.75rem] tabular-nums" title="Aktivite">
+                        <MessageSquare size={12} /> {l.activityCount}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-[0.75rem]" title="Randevu">
-                        <CalendarDays size={12} /> <span className="num">{l.appointmentCount}</span>
+                      <span className="inline-flex items-center gap-1 text-[0.75rem] tabular-nums" title="Randevu">
+                        <CalendarDays size={12} /> {l.appointmentCount}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-[0.75rem]" title="Sitede görüntüleme">
-                        <Eye size={12} /> <span className="num">{l.viewCount}</span>
+                      <span className="inline-flex items-center gap-1 text-[0.75rem] tabular-nums" title="Sitede görüntüleme">
+                        <Eye size={12} /> {l.viewCount}
                       </span>
                     </div>
                   </td>
-                  <td className="text-[0.75rem] text-muted whitespace-nowrap">
+                  <td className="whitespace-nowrap pr-5 text-right text-[0.75rem] text-muted">
                     {timeAgo(l.lastActivityAt)}
                   </td>
                 </tr>
@@ -293,48 +330,42 @@ function LeadList({
         </div>
       </div>
 
-      {/* Mobil */}
-      <ul className="lg:hidden space-y-2.5">
+      {/* Mobil kartları */}
+      <ul className="space-y-2 lg:hidden">
         {leads.map((l) => (
           <li key={l.id} className="card p-4">
             <div className="flex items-start gap-3">
-              <Avatar name={l.name} tone={avatarTone(l.id)} />
+              <Avatar name={l.name} size="sm" tone={avatarTone(l.id)} className="h-9 w-9" />
               <div className="min-w-0 flex-1">
                 <Link
                   href={`/panel/leadler/${l.id}`}
-                  className="font-semibold text-ink hover:text-brand transition-colors flex items-center gap-1.5"
+                  className="flex items-center gap-1.5 text-sm font-medium text-ink"
                 >
-                  {l.name}
-                  {l.temp === "HOT" && <Flame size={14} className="text-rose-500" />}
+                  <span className="truncate">{l.name}</span>
+                  {l.temp === "HOT" && <Flame size={12} className="shrink-0 text-[var(--danger)]" />}
                 </Link>
-                <p className="text-xs text-muted mt-0.5">
-                  {LEAD_SOURCE_LABELS[l.source] ?? l.source}
+                <p className="mt-0.5 truncate text-xs text-muted">
+                  {prettyPhone(l.phone)}
                   {l.projectName && ` · ${l.projectName}`}
                 </p>
               </div>
               <a
                 href={`tel:${l.phone}`}
-                aria-label="Ara"
-                className="h-9 w-9 rounded-lg grid place-items-center text-brand bg-brand-50 shrink-0"
+                aria-label={`${l.name} numarasını ara`}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border text-ink-soft"
               >
-                <Phone size={16} />
+                <Phone size={15} />
               </a>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 mt-3.5 pt-3.5 border-t border-border">
-              <Badge
-                tone="ring-transparent text-white"
-                className="!text-white"
-                dot=""
-              >
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-[0.1875rem] text-[0.6875rem] font-medium text-ink-soft">
                 <span
-                  className="inline-block h-2 w-2 rounded-full"
+                  className="h-1.5 w-1.5 rounded-full"
                   style={{ background: LEAD_STATUS_COLORS[l.status] }}
                 />
-                <span style={{ color: LEAD_STATUS_COLORS[l.status] }}>
-                  {LEAD_STATUS_LABELS[l.status]}
-                </span>
-              </Badge>
+                {LEAD_STATUS_LABELS[l.status]}
+              </span>
               <Badge tone={LEAD_TEMP_TONE[l.temp]}>{LEAD_TEMP_LABELS[l.temp]}</Badge>
               <span className="ml-auto text-[0.6875rem] text-muted">
                 {timeAgo(l.lastActivityAt)}
@@ -349,41 +380,33 @@ function LeadList({
 
 /* --------------------------------------------------------------- Seçici */
 
+/** Aşama seçici — zemin nötr, renk yalnızca küçük noktada. */
 function StatusSelect({ leadId, value }: { leadId: string; value: string }) {
   const [pending, start] = useTransition();
   const [v, setV] = useState(value);
 
   return (
     <div className="relative inline-flex items-center">
+      <span
+        className="pointer-events-none absolute left-2 h-1.5 w-1.5 rounded-full"
+        style={{ background: LEAD_STATUS_COLORS[v] }}
+      />
       <select
         value={v}
         disabled={pending}
+        aria-label="Aşama"
         onChange={(e) => {
           const next = e.target.value;
           setV(next);
           start(() => { updateLeadStatus(leadId, next); });
         }}
-        className="appearance-none h-7 pl-5 pr-6 rounded-full text-[0.6875rem] font-bold cursor-pointer border-0 focus:ring-2 focus:ring-brand/30 focus:outline-none disabled:opacity-60"
-        style={{
-          background: `${LEAD_STATUS_COLORS[v]}1a`,
-          color: LEAD_STATUS_COLORS[v],
-        }}
+        className="h-7 cursor-pointer appearance-none rounded-md border border-border bg-surface pl-5 pr-5 text-[0.6875rem] font-medium text-ink-soft transition-colors hover:border-border-strong focus:border-ink focus:outline-none disabled:opacity-60"
       >
         {LEAD_STATUSES.map((s) => (
-          <option key={s.key} value={s.key} className="bg-surface text-ink">
-            {s.label}
-          </option>
+          <option key={s.key} value={s.key}>{s.label}</option>
         ))}
       </select>
-      <span
-        className="pointer-events-none absolute left-2 h-1.5 w-1.5 rounded-full"
-        style={{ background: LEAD_STATUS_COLORS[v] }}
-      />
-      <ChevronDown
-        size={11}
-        className="pointer-events-none absolute right-1.5"
-        style={{ color: LEAD_STATUS_COLORS[v] }}
-      />
+      <ChevronDown size={10} className="pointer-events-none absolute right-1.5 text-muted" />
     </div>
   );
 }
@@ -404,12 +427,13 @@ function AssignSelect({
     <select
       value={v}
       disabled={pending}
+      aria-label="Sorumlu danışman"
       onChange={(e) => {
         const next = e.target.value;
         setV(next);
         start(() => { assignLead(leadId, next || null); });
       }}
-      className="h-8 rounded-lg border border-border bg-surface px-2 text-[0.8125rem] text-ink-soft focus:border-brand focus:outline-none disabled:opacity-60 max-w-[140px]"
+      className="h-7 max-w-[9rem] rounded-md border border-border bg-surface px-1.5 text-[0.75rem] text-ink-soft transition-colors hover:border-border-strong focus:border-ink focus:outline-none disabled:opacity-60"
     >
       <option value="">Atanmadı</option>
       {users.map((u) => (

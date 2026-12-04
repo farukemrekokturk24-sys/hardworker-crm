@@ -5,16 +5,28 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, Users, CalendarDays, Handshake, Building2, Store,
   Layers, CheckSquare, BarChart3, Settings, Image as ImageIcon,
-  MessageSquare, UserCog,
+  MessageSquare, UserCog, ExternalLink, PanelLeftClose, PanelLeftOpen,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 
-const NAV: {
-  section: string;
-  items: { href: string; label: string; icon: typeof Users; area: string; badge?: number }[];
-}[] = [
+/**
+ * Panel gezinmesi.
+ *
+ * Üç iş alanı (Satış · Portföy · Yönetim) ince bir ayraçla ayrılır;
+ * daraltılmış hâlde yalnızca ikonlar kalır ve etiketler ipucu olarak
+ * görünür. Etkin satır parlak mavi değil, sessiz nötr bir zemindir.
+ */
+
+type Item = {
+  href: string;
+  label: string;
+  icon: typeof Users;
+  area: string;
+};
+
+const NAV: { section: string; items: Item[] }[] = [
   {
     section: "Satış",
     items: [
@@ -49,29 +61,69 @@ export function Sidebar({
   role,
   counts,
   onNavigate,
+  collapsed = false,
+  onToggle,
 }: {
   role: string;
   counts?: Record<string, number>;
   onNavigate?: () => void;
+  collapsed?: boolean;
+  onToggle?: () => void;
 }) {
   const pathname = usePathname();
 
   return (
-    <div className="flex flex-col h-full bg-dark text-white/70">
-      <div className="h-16 flex items-center px-5 border-b border-white/10 shrink-0">
-        <Logo variant="dark" href="/panel" />
+    <div className="flex h-full flex-col bg-bg border-r border-border">
+      {/* Logo satırı */}
+      <div
+        className={cn(
+          "flex h-14 shrink-0 items-center",
+          collapsed ? "justify-center px-2" : "justify-between pl-4 pr-2"
+        )}
+      >
+        {collapsed ? (
+          <Logo href="/panel" size="sm" compact />
+        ) : (
+          <Logo href="/panel" size="sm" />
+        )}
+        {onToggle && !collapsed && (
+          <button
+            onClick={onToggle}
+            aria-label="Menüyü daralt"
+            className="hidden lg:grid h-8 w-8 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+          >
+            <PanelLeftClose size={16} />
+          </button>
+        )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto thin-scroll px-3 py-5 space-y-6">
-        {NAV.map((group) => {
+      {collapsed && onToggle && (
+        <button
+          onClick={onToggle}
+          aria-label="Menüyü genişlet"
+          className="mx-auto mb-1 hidden lg:grid h-8 w-8 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+        >
+          <PanelLeftOpen size={16} />
+        </button>
+      )}
+
+      <nav
+        className={cn(
+          "thin-scroll flex-1 overflow-y-auto overflow-x-hidden py-2",
+          collapsed ? "px-2" : "px-2.5"
+        )}
+      >
+        {NAV.map((group, gi) => {
           const items = group.items.filter((i) => can(role, i.area) || i.area === "view");
           if (!items.length) return null;
           return (
-            <div key={group.section}>
-              <p className="px-3 text-[0.625rem] font-bold uppercase tracking-[0.14em] text-white/35 mb-2">
-                {group.section}
-              </p>
-              <ul className="space-y-0.5">
+            <div key={group.section} className={cn(gi > 0 && "mt-1 border-t border-border pt-2")}>
+              {!collapsed && (
+                <p className="px-2.5 pb-1 pt-1 text-[0.6875rem] font-medium text-muted/70">
+                  {group.section}
+                </p>
+              )}
+              <ul className="space-y-px">
                 {items.map((item) => {
                   const active =
                     item.href === "/panel"
@@ -83,25 +135,25 @@ export function Sidebar({
                       <Link
                         href={item.href}
                         onClick={onNavigate}
-                        className={cn(
-                          "flex items-center gap-3 px-3 h-10 rounded-xl text-[0.875rem] font-medium transition-colors",
-                          active
-                            ? "bg-brand text-white shadow-sm shadow-brand/25"
-                            : "hover:bg-white/8 hover:text-white"
-                        )}
+                        data-active={active}
+                        aria-current={active ? "page" : undefined}
+                        title={collapsed ? item.label : undefined}
+                        className={cn("crm-nav-item", collapsed && "justify-center px-0")}
                       >
-                        <item.icon size={17} className="shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                        {badge ? (
-                          <span
-                            className={cn(
-                              "ml-auto num text-[0.6875rem] font-bold px-1.5 py-0.5 rounded-full",
-                              active ? "bg-white/20" : "bg-brand/20 text-brand-100"
-                            )}
-                          >
-                            {badge}
-                          </span>
-                        ) : null}
+                        <item.icon size={16} strokeWidth={1.75} className="shrink-0" />
+                        {collapsed ? (
+                          <>
+                            <span className="crm-tip">{item.label}</span>
+                            {badge ? (
+                              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-ink" />
+                            ) : null}
+                          </>
+                        ) : (
+                          <>
+                            <span className="truncate">{item.label}</span>
+                            {badge ? <span className="crm-nav-count">{badge}</span> : null}
+                          </>
+                        )}
                       </Link>
                     </li>
                   );
@@ -112,14 +164,20 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="p-3 border-t border-white/10 shrink-0">
+      {/* Alt bölüm — site erişimi */}
+      <div className={cn("shrink-0 border-t border-border py-2", collapsed ? "px-2" : "px-2.5")}>
         <Link
           href="/"
           target="_blank"
-          className="flex items-center gap-3 px-3 h-10 rounded-xl text-[0.8125rem] font-medium hover:bg-white/8 hover:text-white transition-colors"
+          title={collapsed ? "Siteyi görüntüle" : undefined}
+          className={cn("crm-nav-item", collapsed && "justify-center px-0")}
         >
-          <Building2 size={16} />
-          Siteyi görüntüle
+          <ExternalLink size={16} strokeWidth={1.75} className="shrink-0" />
+          {collapsed ? (
+            <span className="crm-tip">Siteyi görüntüle</span>
+          ) : (
+            <span className="truncate">Siteyi görüntüle</span>
+          )}
         </Link>
       </div>
     </div>

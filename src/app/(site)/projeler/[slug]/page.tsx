@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import {
   MapPin, Calendar, Building2, CheckCircle2, Download, Compass,
-  Wallet, Percent, Layers, Phone, ArrowRight, Images,
+  Wallet, Percent, Layers, Phone, ArrowRight,
 } from "lucide-react";
 import { Gallery } from "@/components/site/gallery";
 import { UnitTable, type PublicUnit } from "@/components/site/unit-table";

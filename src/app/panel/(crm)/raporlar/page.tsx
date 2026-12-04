@@ -1,6 +1,6 @@
-import { BarChart3, TrendingUp, Users, Target } from "lucide-react";
-import { Card, CardHeader, StatCard, Badge } from "@/components/ui/primitives";
-import { StatusBarChart, RevenueBarChart, SourcePieChart } from "@/components/admin/charts";
+import { TrendingUp, Users, Target } from "lucide-react";
+import { Card, CardHeader, StatCard } from "@/components/ui/primitives";
+import { StatusBarChart, RevenueBarChart, SourceRankBars } from "@/components/admin/charts";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
 import {
@@ -57,10 +57,9 @@ export default async function ReportsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="t-h2 text-ink flex items-center gap-2.5">
-          <BarChart3 size={26} className="text-brand" /> Raporlar
+        <h1 className="crm-h1">Raporlar
         </h1>
-        <p className="text-muted mt-1 text-sm">Satış performansı ve lead analizleri</p>
+        <p className="crm-sub mt-1">Satış performansı ve lead analizleri</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -103,8 +102,8 @@ export default async function ReportsPage() {
 
         <Card>
           <CardHeader title="Lead kaynakları" />
-          <div className="p-4 pt-5">
-            <SourcePieChart
+          <div className="p-5">
+            <SourceRankBars
               data={bySource.map((s) => ({
                 name: LEAD_SOURCE_LABELS[s.source] ?? s.source,
                 value: s._count,
@@ -235,7 +234,7 @@ export default async function ReportsPage() {
               .filter((p) => p.purpose)
               .map((p) => (
                 <div key={p.purpose} className="rounded-xl border border-border p-4 text-center">
-                  <p className="t-h2 num text-ink">{p._count}</p>
+                  <p className="crm-metric">{p._count}</p>
                   <p className="text-xs font-semibold text-muted mt-1">
                     {PURPOSE_LABELS[p.purpose!] ?? p.purpose}
                   </p>

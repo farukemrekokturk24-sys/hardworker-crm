@@ -25,11 +25,12 @@ const IKON: Record<string, typeof Bell> = {
   FOLLOW_UP: CalendarClock,
 };
 
+// Panelde renkli ikon kutusu yok; tek renk, sessiz işaretler.
 const TON: Record<string, string> = {
-  LINK_OPENED: "text-brand bg-brand-50",
-  NEW_LEAD: "text-emerald-600 bg-emerald-50",
-  DUPLICATE_LEAD: "text-amber-600 bg-amber-50",
-  FOLLOW_UP: "text-violet-600 bg-violet-50",
+  LINK_OPENED: "text-[var(--info)]",
+  NEW_LEAD: "text-[var(--ok)]",
+  DUPLICATE_LEAD: "text-[var(--warn)]",
+  FOLLOW_UP: "text-muted",
 };
 
 /** Panel içi bildirim zili — dış servis kullanılmaz. */
@@ -64,25 +65,25 @@ export function NotificationBell({
         onClick={() => setOpen((v) => !v)}
         aria-label={unread > 0 ? `${unread} okunmamış bildirim` : "Bildirimler"}
         aria-expanded={open}
-        className="relative h-10 w-10 rounded-xl grid place-items-center text-muted hover:text-ink hover:bg-surface-2 transition-colors"
+        className="relative grid h-9 w-9 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
       >
         <Bell size={18} />
         {unread > 0 && (
-          <span className="absolute top-1.5 right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[0.625rem] font-bold grid place-items-center">
+          <span className="absolute right-1 top-1 grid h-[15px] min-w-[15px] place-items-center rounded-full bg-ink px-1 text-[0.5625rem] font-semibold text-white">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="absolute right-0 top-12 w-[min(92vw,22rem)] card p-0 shadow-lg anim-scale origin-top-right overflow-hidden z-50">
+        <div className="anim-scale absolute right-0 top-11 z-50 w-[min(92vw,22rem)] origin-top-right overflow-hidden rounded-[var(--r-card)] border border-border bg-surface p-0 shadow-[0_16px_40px_-20px_rgb(20_20_20/0.3)]">
           <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-            <p className="font-semibold text-ink text-sm">Bildirimler</p>
+            <p className="text-[0.8125rem] font-semibold text-ink">Bildirimler</p>
             {unread > 0 && (
               <button
                 onClick={() => start(() => { hepsiOkundu(); })}
                 disabled={pending}
-                className="text-xs font-semibold text-brand hover:underline disabled:opacity-50"
+                className="text-xs font-medium text-muted transition-colors hover:text-ink disabled:opacity-50"
               >
                 Tümünü okundu say
               </button>
@@ -101,11 +102,11 @@ export function NotificationBell({
                   <>
                     <span
                       className={cn(
-                        "h-8 w-8 rounded-lg grid place-items-center shrink-0 mt-0.5",
-                        TON[b.kind] ?? "text-muted bg-surface-2"
+                        "mt-0.5 grid h-5 w-5 shrink-0 place-items-center",
+                        TON[b.kind] ?? "text-muted"
                       )}
                     >
-                      <Icon size={15} />
+                      <Icon size={15} strokeWidth={1.75} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[0.8125rem] font-semibold text-ink leading-snug">
@@ -121,14 +122,14 @@ export function NotificationBell({
                       </span>
                     </span>
                     {!b.readAt && (
-                      <span className="h-2 w-2 rounded-full bg-brand shrink-0 mt-2" />
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-ink" />
                     )}
                   </>
                 );
 
                 const sinif = cn(
-                  "w-full flex items-start gap-3 px-4 py-3 text-left border-b border-border last:border-0 transition-colors",
-                  b.readAt ? "hover:bg-surface-2" : "bg-brand-50/40 hover:bg-brand-50"
+                  "flex w-full items-start gap-2.5 border-b border-border px-4 py-3 text-left transition-colors last:border-0 hover:bg-surface-2",
+                  !b.readAt && "bg-surface-2/60"
                 );
 
                 return b.href ? (

@@ -32,10 +32,9 @@ export default async function TasksPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="t-h2 text-ink flex items-center gap-2.5">
-          <CheckSquare size={26} className="text-brand" /> Görevler
+        <h1 className="crm-h1">Görevler
         </h1>
-        <p className="text-muted mt-1 text-sm">
+        <p className="crm-sub mt-1">
           {tasks.filter((t) => !t.done).length} açık ·{" "}
           {tasks.filter((t) => !t.done && t.dueDate && t.dueDate < new Date()).length} gecikmiş
         </p>

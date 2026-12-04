@@ -21,10 +21,9 @@ export default async function MediaPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="t-h2 text-ink flex items-center gap-2.5">
-          <ImageIcon size={26} className="text-brand" /> Medya Kütüphanesi
+        <h1 className="crm-h1">Medya Kütüphanesi
         </h1>
-        <p className="text-muted mt-1 text-sm">
+        <p className="crm-sub mt-1">
           {total} görsel · {projects.length} projeye bağlı
         </p>
       </div>
@@ -43,7 +42,7 @@ export default async function MediaPage() {
                 action={
                   <Link
                     href={`/panel/projeler/${p.id}`}
-                    className="text-sm font-semibold text-brand hover:text-brand-600"
+                    className="text-sm font-semibold text-brand hover:text-ink"
                   >
                     Yönet
                   </Link>

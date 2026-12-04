@@ -2,8 +2,7 @@
 
 import { useActionState, useState, useTransition, useEffect } from "react";
 import {
-  Plus, Loader2, X, UserPlus, Power, Pencil, Trash2, Check, Link2, Copy,
-} from "lucide-react";
+  Plus, Loader2, X, UserPlus, Power, Pencil, Trash2, Check, Link2, } from "lucide-react";
 import { Card, CardHeader, Badge, Avatar, Field, inputClass, selectClass } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import {
@@ -236,7 +235,7 @@ function UserTable({
                     <button
                       onClick={() => onEdit(u)}
                       aria-label={`${u.name} bilgilerini düzenle`}
-                      className="h-8 w-8 rounded-lg grid place-items-center text-muted hover:text-brand hover:bg-brand-50 transition-colors"
+                      className="h-8 w-8 rounded-lg grid place-items-center text-muted hover:text-ink hover:bg-brand-50 transition-colors"
                     >
                       <Pencil size={15} />
                     </button>

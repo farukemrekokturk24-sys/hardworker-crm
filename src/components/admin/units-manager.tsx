@@ -89,15 +89,16 @@ export function UnitsManager({
 
   return (
     <div className="space-y-4">
-      {/* Filtreler */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="relative lg:col-span-1">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+      {/* Tek araç çubuğu — arama ve filtreler bir arada */}
+      <div className="grid gap-2 rounded-[var(--r-card)] border border-border bg-surface p-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative">
+          <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Daire no, blok..."
-            className={cn(inputClass, "pl-10")}
+            aria-label="Daire ara"
+            className="h-9 w-full rounded-lg bg-transparent pl-8 pr-2 text-[0.8125rem] text-ink outline-none placeholder:text-muted"
           />
         </div>
         <select value={project} onChange={(e) => setProject(e.target.value)} className={selectClass}>
@@ -217,7 +218,7 @@ export function UnitsManager({
                         {u.dealLeadId ? (
                           <Link
                             href={`/panel/leadler/${u.dealLeadId}`}
-                            className="text-brand hover:text-brand-600 font-medium"
+                            className="text-brand hover:text-ink font-medium"
                           >
                             {u.dealLeadName}
                           </Link>
@@ -243,7 +244,7 @@ export function UnitsManager({
                           <button
                             onClick={() => setEditing(u)}
                             aria-label="Düzenle"
-                            className="h-8 w-8 rounded-lg grid place-items-center text-muted hover:text-brand hover:bg-brand-50 transition-colors"
+                            className="h-8 w-8 rounded-lg grid place-items-center text-muted hover:text-ink hover:bg-brand-50 transition-colors"
                           >
                             <Pencil size={15} />
                           </button>
@@ -291,7 +292,7 @@ export function UnitsManager({
                   {canEdit && (
                     <button
                       onClick={() => setEditing(u)}
-                      className="h-8 w-8 rounded-lg grid place-items-center text-muted hover:text-brand"
+                      className="h-8 w-8 rounded-lg grid place-items-center text-muted hover:text-ink"
                       aria-label="Düzenle"
                     >
                       <Pencil size={15} />

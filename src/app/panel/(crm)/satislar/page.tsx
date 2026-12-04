@@ -44,10 +44,9 @@ export default async function DealsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="t-h2 text-ink flex items-center gap-2.5">
-          <Handshake size={26} className="text-brand" /> Satışlar
+        <h1 className="crm-h1">Satışlar
         </h1>
-        <p className="text-muted mt-1 text-sm">
+        <p className="crm-sub mt-1">
           {active.length} aktif kayıt · {completed.length} tamamlandı
         </p>
       </div>
@@ -115,7 +114,7 @@ export default async function DealsPage() {
                       <td>
                         <Link
                           href={`/panel/satislar/${d.id}`}
-                          className="font-semibold text-brand hover:text-brand-600 num"
+                          className="font-semibold text-brand hover:text-ink num"
                         >
                           {d.refNo}
                         </Link>
@@ -123,7 +122,7 @@ export default async function DealsPage() {
                       <td>
                         <Link
                           href={`/panel/leadler/${d.lead.id}`}
-                          className="font-medium text-ink hover:text-brand transition-colors"
+                          className="font-medium text-ink hover:text-ink transition-colors"
                         >
                           {d.lead.name}
                         </Link>

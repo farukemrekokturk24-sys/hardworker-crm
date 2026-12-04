@@ -218,7 +218,7 @@ function ActivityForm({ leadId }: { leadId: string }) {
             className={cn(
               "shrink-0 h-9 px-3.5 rounded-full text-[0.8125rem] font-semibold transition-all",
               type === t.key
-                ? "bg-brand text-white"
+                ? "bg-ink text-white"
                 : "bg-surface-2 text-ink-soft hover:bg-surface-3"
             )}
           >
@@ -556,7 +556,7 @@ function Deals({
             <li key={d.id}>
               <Link
                 href={`/panel/satislar/${d.id}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border p-4 hover:border-brand/40 transition-colors"
+                className="flex items-center justify-between gap-3 rounded-xl border border-border p-4 hover:border-border-strong transition-colors"
               >
                 <div className="min-w-0">
                   <p className="font-semibold text-ink text-sm num">{d.refNo}</p>

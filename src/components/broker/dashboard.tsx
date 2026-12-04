@@ -4,7 +4,7 @@ import { useActionState, useEffect, useMemo, useState, useTransition } from "rea
 import Image from "next/image";
 import {
   Plus, Loader2, Copy, Check, Link2, Users, Trash2, Search,
-  Phone, Building2, X, ExternalLink, MessageSquare,
+  Phone, Building2, X, ExternalLink, MessageSquare, Clock3,
 } from "lucide-react";
 import { Card, CardHeader, Badge, EmptyState, Avatar, Field, inputClass, selectClass, textareaClass } from "@/components/ui/primitives";
 import { SoldOutBadge, LastUnitsBadge } from "@/components/site/sold-out";
@@ -18,7 +18,7 @@ import {
   LEAD_STATUS_LABELS, LEAD_STATUS_COLORS, LEAD_TEMP_LABELS, LEAD_TEMP_TONE,
   DEAL_STATUS_LABELS, PURPOSE_LABELS,
 } from "@/lib/constants";
-import { prettyPhone, timeAgo, avatarTone, cn } from "@/lib/utils";
+import { prettyPhone, timeAgo, avatarTone, cn, sureKisa } from "@/lib/utils";
 
 type Lead = {
   id: string; refNo: string; name: string; phone: string; email: string | null;
@@ -34,7 +34,7 @@ type Project = {
 type ShareLink = {
   id: string; token: string; label: string | null;
   projectName: string | null; projectSlug: string | null;
-  clicks: number; createdAt: string;
+  clicks: number; dwellSeconds: number; createdAt: string;
 };
 
 const TABS = [
@@ -169,6 +169,13 @@ function ProjectsTab({
                 <Badge tone="bg-surface-2 text-ink-soft ring-border">
                   <span className="num">{l.clicks}</span> tıklama
                 </Badge>
+                {l.dwellSeconds > 0 && (
+                  <span title="Müşterilerin sayfada geçirdiği toplam süre">
+                    <Badge tone="bg-brand-50 text-brand ring-brand/20">
+                      <Clock3 size={12} /> {sureKisa(l.dwellSeconds)}
+                    </Badge>
+                  </span>
+                )}
                 <CopyField url={`${siteUrl}/s/${l.token}`} compact />
                 <DeleteLink id={l.id} />
               </li>
@@ -240,7 +247,7 @@ function ProjectShareCard({
                 })
               }
               disabled={making}
-              className="w-full inline-flex items-center justify-center gap-1.5 h-9 rounded-lg border border-border text-[0.75rem] font-semibold text-ink-soft hover:border-brand/40 transition-colors disabled:opacity-60"
+              className="w-full inline-flex items-center justify-center gap-1.5 h-9 rounded-lg border border-border text-[0.75rem] font-semibold text-ink-soft hover:border-border-strong transition-colors disabled:opacity-60"
             >
               {making ? <Loader2 size={13} className="animate-spin" /> : <Link2 size={13} />}
               Takip edilen link oluştur
@@ -253,7 +260,7 @@ function ProjectShareCard({
               )}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-1 inline-flex items-center justify-center gap-1.5 h-9 rounded-lg bg-[#25D366] text-white text-[0.8125rem] font-semibold hover:brightness-105 transition-all"
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border text-[0.8125rem] font-medium text-ink-soft transition-colors hover:bg-surface-2"
             >
               <WhatsappIcon size={14} /> Gönder
             </a>
@@ -261,7 +268,7 @@ function ProjectShareCard({
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-border text-[0.8125rem] font-semibold text-ink-soft hover:border-brand/40 transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-border text-[0.8125rem] font-semibold text-ink-soft hover:border-border-strong transition-colors"
             >
               <ExternalLink size={14} /> Önizle
             </a>
@@ -314,10 +321,10 @@ function CopyField({
     <button
       onClick={copy}
       className={cn(
-        "inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl font-semibold text-[0.8125rem] transition-colors shrink-0",
+        "inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-3.5 text-[0.8125rem] font-medium transition-colors",
         copied
-          ? "bg-emerald-600 text-white"
-          : "bg-brand text-white hover:bg-brand-600",
+          ? "bg-[var(--ok)] text-white"
+          : "bg-ink text-white hover:bg-black",
         full && "w-full"
       )}
     >
@@ -433,7 +440,7 @@ function CustomersTab({ leads }: { leads: Lead[] }) {
             <div className="flex flex-wrap items-center gap-2 mt-3.5 pt-3.5 border-t border-border">
               <a
                 href={`tel:${l.phone}`}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-brand-50 text-brand text-[0.8125rem] font-semibold hover:bg-brand-100 transition-colors"
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-brand-50 text-brand text-[0.8125rem] font-semibold hover:bg-surface-3 transition-colors"
               >
                 <Phone size={14} /> Ara
               </a>
@@ -441,13 +448,13 @@ function CustomersTab({ leads }: { leads: Lead[] }) {
                 href={`https://wa.me/${l.phone}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[#25D366]/10 text-[#128C45] text-[0.8125rem] font-semibold hover:bg-[#25D366]/20 transition-colors"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-[0.8125rem] font-medium text-ink-soft transition-colors hover:bg-surface-2"
               >
                 <WhatsappIcon size={14} /> WhatsApp
               </a>
               <button
                 onClick={() => setNoteFor(l)}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border text-[0.8125rem] font-semibold text-ink-soft hover:border-brand/40 transition-colors"
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border text-[0.8125rem] font-semibold text-ink-soft hover:border-border-strong transition-colors"
               >
                 <MessageSquare size={14} /> Not ekle
               </button>

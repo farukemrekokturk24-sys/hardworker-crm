@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { MessageSquare, Phone, Mail, Check } from "lucide-react";
-import { Card, CardHeader, Badge, EmptyState } from "@/components/ui/primitives";
+import { Card, Badge, EmptyState } from "@/components/ui/primitives";
 import { MarkHandledButton } from "@/components/admin/message-controls";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
@@ -18,10 +18,9 @@ export default async function MessagesPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="t-h2 text-ink flex items-center gap-2.5">
-          <MessageSquare size={26} className="text-brand" /> İletişim Mesajları
+        <h1 className="crm-h1">İletişim Mesajları
         </h1>
-        <p className="text-muted mt-1 text-sm">
+        <p className="crm-sub mt-1">
           {messages.filter((m) => !m.handled).length} yanıtlanmamış · {messages.length} toplam
         </p>
       </div>
@@ -54,7 +53,7 @@ export default async function MessagesPage() {
                         {m.phone && (
                           <a
                             href={`tel:${m.phone}`}
-                            className="inline-flex items-center gap-1.5 text-muted hover:text-brand transition-colors num"
+                            className="inline-flex items-center gap-1.5 text-muted hover:text-ink transition-colors num"
                           >
                             <Phone size={12} /> {prettyPhone(m.phone)}
                           </a>
@@ -62,7 +61,7 @@ export default async function MessagesPage() {
                         {m.email && (
                           <a
                             href={`mailto:${m.email}`}
-                            className="inline-flex items-center gap-1.5 text-muted hover:text-brand transition-colors"
+                            className="inline-flex items-center gap-1.5 text-muted hover:text-ink transition-colors"
                           >
                             <Mail size={12} /> {m.email}
                           </a>
@@ -87,7 +86,7 @@ export default async function MessagesPage() {
                   {m.leadId && (
                     <Link
                       href={`/panel/leadler/${m.leadId}`}
-                      className="inline-flex text-sm font-semibold text-brand hover:text-brand-600 mt-3"
+                      className="inline-flex text-sm font-semibold text-brand hover:text-ink mt-3"
                     >
                       Lead kaydını aç →
                     </Link>

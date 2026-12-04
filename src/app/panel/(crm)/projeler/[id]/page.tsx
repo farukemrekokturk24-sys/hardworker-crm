@@ -36,7 +36,7 @@ export default async function EditProjectPage({ params }: Params) {
         <Link
           href={`/projeler/${project.slug}`}
           target="_blank"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:text-brand-600"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:text-ink"
         >
           Sitede görüntüle <ExternalLink size={14} />
         </Link>

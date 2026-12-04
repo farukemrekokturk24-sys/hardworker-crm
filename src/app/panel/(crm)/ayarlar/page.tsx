@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Settings, Lock, Phone, Mail, MapPin, Shield } from "lucide-react";
+import { Lock, Phone, Mail, MapPin, Shield } from "lucide-react";
 import { Card, CardHeader, Badge } from "@/components/ui/primitives";
 import { PriceGateSettings } from "@/components/admin/settings-form";
 import { prisma } from "@/lib/prisma";
@@ -24,10 +24,9 @@ export default async function SettingsPage() {
   return (
     <div className="space-y-5 max-w-3xl">
       <div>
-        <h1 className="t-h2 text-ink flex items-center gap-2.5">
-          <Settings size={26} className="text-brand" /> Ayarlar
+        <h1 className="crm-h1">Ayarlar
         </h1>
-        <p className="text-muted mt-1 text-sm">Site ve CRM davranışını yönetin</p>
+        <p className="crm-sub mt-1">Site ve CRM davranışını yönetin</p>
       </div>
 
       <Card>

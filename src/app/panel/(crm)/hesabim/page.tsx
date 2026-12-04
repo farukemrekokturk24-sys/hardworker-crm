@@ -1,4 +1,4 @@
-import { UserCircle, KeyRound, ShieldCheck } from "lucide-react";
+import { KeyRound, ShieldCheck } from "lucide-react";
 import { Card, CardHeader, Badge, Avatar } from "@/components/ui/primitives";
 import { PasswordForm } from "@/components/account/password-form";
 import { prisma } from "@/lib/prisma";
@@ -20,10 +20,9 @@ export default async function AccountPage() {
   return (
     <div className="space-y-5 max-w-3xl">
       <div>
-        <h1 className="t-h2 text-ink flex items-center gap-2.5">
-          <UserCircle size={26} className="text-brand" /> Hesabım
+        <h1 className="crm-h1">Hesabım
         </h1>
-        <p className="text-muted mt-1 text-sm">Bilgileriniz ve giriş şifreniz</p>
+        <p className="crm-sub mt-1">Bilgileriniz ve giriş şifreniz</p>
       </div>
 
       <Card>

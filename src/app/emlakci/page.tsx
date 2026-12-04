@@ -58,8 +58,8 @@ export default async function BrokerHome() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="t-h2 text-ink">Merhaba, {user.name.split(" ")[0]}</h1>
-        <p className="text-muted mt-1 text-sm">
+        <h1 className="crm-h1">Merhaba, {user.name.split(" ")[0]}</h1>
+        <p className="crm-sub mt-1">
           Müşterilerinizi ekleyin, proje sunum linkinizi paylaşın ve süreci buradan takip edin.
         </p>
       </div>
@@ -114,6 +114,7 @@ export default async function BrokerHome() {
           projectName: l.project?.name ?? null,
           projectSlug: l.project?.slug ?? null,
           clicks: l.clicks,
+          dwellSeconds: l.dwellSeconds,
           createdAt: l.createdAt.toISOString(),
         }))}
       />

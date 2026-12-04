@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import {
-  ArrowLeft, Phone, Mail, MapPin, Globe, Building2, Eye,
+  ArrowLeft, Phone, Mail, Globe, Building2, Eye,
   Calendar, Target, Wallet,
 } from "lucide-react";
-import { Card, CardHeader, Badge, Avatar } from "@/components/ui/primitives";
+import { Card, Badge, Avatar } from "@/components/ui/primitives";
+import { FollowUpCard } from "@/components/admin/follow-up-card";
 import { LeadDetail } from "@/components/admin/lead-detail";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
@@ -103,7 +104,7 @@ export default async function LeadDetailPage({ params }: Params) {
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="t-h2 text-ink">{lead.name}</h1>
+              <h1 className="crm-h1">{lead.name}</h1>
               <Badge tone={LEAD_TEMP_TONE[lead.temp]}>{LEAD_TEMP_LABELS[lead.temp]}</Badge>
               <Badge
                 className="!ring-transparent"
@@ -128,7 +129,7 @@ export default async function LeadDetailPage({ params }: Params) {
             <div className="flex flex-wrap gap-x-5 gap-y-2 mt-4 text-sm">
               <a
                 href={`tel:${lead.phone}`}
-                className="inline-flex items-center gap-2 font-semibold text-ink hover:text-brand transition-colors"
+                className="inline-flex items-center gap-2 font-semibold text-ink hover:text-ink transition-colors"
               >
                 <Phone size={15} className="text-brand" />
                 <span className="num">{prettyPhone(lead.phone)}</span>
@@ -136,7 +137,7 @@ export default async function LeadDetailPage({ params }: Params) {
               {lead.email && (
                 <a
                   href={`mailto:${lead.email}`}
-                  className="inline-flex items-center gap-2 text-ink-soft hover:text-brand transition-colors"
+                  className="inline-flex items-center gap-2 text-ink-soft hover:text-ink transition-colors"
                 >
                   <Mail size={15} className="text-muted" />
                   {lead.email}
@@ -156,13 +157,13 @@ export default async function LeadDetailPage({ params }: Params) {
               href={`https://wa.me/${lead.phone}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-[#25D366] text-white text-sm font-semibold hover:brightness-105 transition-all"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-3.5 text-[0.8125rem] font-medium text-ink-soft transition-colors hover:bg-surface-2"
             >
               WhatsApp
             </a>
             <a
               href={`tel:${lead.phone}`}
-              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand-600 transition-colors"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-ink px-3.5 text-[0.8125rem] font-medium text-white transition-colors hover:bg-black"
             >
               <Phone size={15} /> Ara
             </a>
@@ -194,6 +195,13 @@ export default async function LeadDetailPage({ params }: Params) {
           />
         </dl>
       </Card>
+
+      <FollowUpCard
+        leadId={lead.id}
+        followUpAt={lead.followUpAt?.toISOString() ?? null}
+        followUpNote={lead.followUpNote}
+        followUpDoneAt={lead.followUpDoneAt?.toISOString() ?? null}
+      />
 
       <LeadDetail
         lead={{

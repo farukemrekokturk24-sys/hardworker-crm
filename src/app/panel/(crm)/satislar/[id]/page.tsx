@@ -57,7 +57,7 @@ export default async function DealDetailPage({ params }: Params) {
         <div className="flex flex-col lg:flex-row lg:items-start gap-6">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="t-h2 text-ink num">{deal.refNo}</h1>
+              <h1 className="crm-h1 tabular-nums">{deal.refNo}</h1>
               <Badge tone={DEAL_STATUS_TONE[deal.status]}>
                 {DEAL_STATUS_LABELS[deal.status]}
               </Badge>
@@ -71,13 +71,13 @@ export default async function DealDetailPage({ params }: Params) {
                 <dd className="mt-1">
                   <Link
                     href={`/panel/leadler/${deal.lead.id}`}
-                    className="font-semibold text-ink hover:text-brand transition-colors"
+                    className="font-semibold text-ink hover:text-ink transition-colors"
                   >
                     {deal.lead.name}
                   </Link>
                   <a
                     href={`tel:${deal.lead.phone}`}
-                    className="flex items-center gap-1.5 text-sm text-muted hover:text-brand transition-colors mt-0.5 num"
+                    className="flex items-center gap-1.5 text-sm text-muted hover:text-ink transition-colors mt-0.5 num"
                   >
                     <Phone size={12} /> {prettyPhone(deal.lead.phone)}
                   </a>
@@ -133,7 +133,7 @@ export default async function DealDetailPage({ params }: Params) {
             <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-muted">
               Anlaşılan tutar
             </p>
-            <p className="t-h1 text-ink num mt-1">
+            <p className="crm-metric mt-1">
               {formatPrice(deal.agreedPrice, deal.currency)}
             </p>
             {deal.discountPct && deal.discountPct > 0 ? (

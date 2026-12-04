@@ -105,11 +105,11 @@ function Column({
   const color = LEAD_STATUS_COLORS[id];
 
   return (
-    <div className="shrink-0 w-[272px] flex flex-col">
+    <div className="flex w-[264px] shrink-0 flex-col">
       <div className="flex items-center gap-2 px-1 pb-2.5">
-        <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />
-        <h3 className="font-bold text-sm text-ink">{LEAD_STATUS_LABELS[id]}</h3>
-        <span className="ml-auto num text-[0.6875rem] font-bold text-muted bg-surface-2 px-1.5 py-0.5 rounded-full">
+        <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
+        <h3 className="text-[0.8125rem] font-medium text-ink">{LEAD_STATUS_LABELS[id]}</h3>
+        <span className="ml-auto rounded px-1 text-[0.6875rem] font-medium tabular-nums text-muted">
           {leads.length}
         </span>
       </div>
@@ -117,14 +117,12 @@ function Column({
       <div
         ref={setNodeRef}
         className={cn(
-          "flex-1 space-y-2 rounded-2xl p-2 min-h-[180px] transition-colors duration-200",
-          isOver
-            ? "bg-brand-50 ring-2 ring-brand/35 ring-inset"
-            : "bg-surface-2/60"
+          "min-h-[180px] flex-1 space-y-2 rounded-[var(--r-card)] border border-border p-2 transition-colors duration-200",
+          isOver ? "border-ink/30 bg-surface-2" : "bg-surface-2/40"
         )}
       >
         {leads.length === 0 ? (
-          <p className="text-xs text-muted text-center py-7">
+          <p className="py-7 text-center text-xs text-muted">
             {isOver ? "Buraya bırakın" : "Kayıt yok"}
           </p>
         ) : (
@@ -154,7 +152,7 @@ function Card({
       ref={overlay ? undefined : setNodeRef}
       className={cn(
         "card p-3 transition-shadow",
-        overlay && "shadow-2xl rotate-2 cursor-grabbing",
+        overlay && "cursor-grabbing shadow-[0_16px_40px_-16px_rgb(20_20_20/0.3)]",
         isDragging && "opacity-35"
       )}
     >
@@ -175,15 +173,15 @@ function Card({
         <div className="min-w-0 flex-1">
           <Link
             href={`/panel/leadler/${lead.id}`}
-            className="font-semibold text-ink text-[0.8125rem] truncate flex items-center gap-1 hover:text-brand transition-colors"
+            className="flex items-center gap-1 truncate text-[0.8125rem] font-medium text-ink hover:underline"
           >
             {lead.name}
-            {lead.temp === "HOT" && <Flame size={11} className="text-rose-500 shrink-0" />}
+            {lead.temp === "HOT" && <Flame size={11} className="shrink-0 text-[var(--danger)]" />}
           </Link>
-          <p className="text-[0.6875rem] text-muted num">{prettyPhone(lead.phone)}</p>
+          <p className="whitespace-nowrap text-[0.6875rem] tabular-nums text-muted">{prettyPhone(lead.phone)}</p>
         </div>
 
-        {saving && <Loader2 size={13} className="animate-spin text-brand shrink-0 mt-1" />}
+        {saving && <Loader2 size={13} className="mt-1 shrink-0 animate-spin text-muted" />}
       </div>
 
       {(lead.projectName || lead.budgetMax) && (

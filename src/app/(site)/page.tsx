@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import {
   ArrowRight, ArrowUpRight, ShieldCheck, Clock, Gem, Users, Building2,
-  Waves, CheckCircle2, Phone, Play, MapPin,
+  Waves, CheckCircle2, Phone, MapPin,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProjectCard } from "@/components/site/project-card";

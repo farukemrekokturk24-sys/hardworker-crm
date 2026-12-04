@@ -1,6 +1,7 @@
-import { Users, Plus, Download } from "lucide-react";
+import { Plus, Download } from "lucide-react";
 import { LeadsView } from "@/components/admin/leads-view";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/crm";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
 
@@ -38,27 +39,20 @@ export default async function LeadsPage({ searchParams }: { searchParams: SP }) 
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="t-h2 text-ink flex items-center gap-2.5">
-            <Users size={26} className="text-brand" /> Lead&apos;ler
-          </h1>
-          <p className="text-muted mt-1 text-sm">
-            {leads.length} kayıt · {leads.filter((l) => l.status === "NEW").length} yeni
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <a
-            href="/panel/disa-aktar?tur=leadler"
-            className="inline-flex items-center gap-2 h-11 px-4 rounded-xl text-[0.8125rem] font-semibold text-ink-soft border border-border hover:bg-surface-2 transition-colors"
-          >
-            <Download size={15} /> Excel&apos;e aktar
-          </a>
-          <Button href="/panel/leadler/yeni">
-            <Plus size={16} /> Yeni Lead
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Lead'ler"
+        description={`${leads.length} kayıt · ${leads.filter((l) => l.status === "NEW").length} yeni`}
+        actions={
+          <>
+            <Button href="/panel/disa-aktar?tur=leadler" variant="outline" size="sm">
+              <Download size={14} /> Excel
+            </Button>
+            <Button href="/panel/leadler/yeni" size="sm">
+              <Plus size={15} /> Yeni Lead
+            </Button>
+          </>
+        }
+      />
 
       <LeadsView
         leads={leads.map((l) => ({

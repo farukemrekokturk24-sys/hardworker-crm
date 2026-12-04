@@ -4,7 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { CalendarCheck, Loader2, CheckCircle2 } from "lucide-react";
 import { requestAppointment, type RegisterState } from "@/app/(site)/actions";
 import { Button } from "@/components/ui/button";
-import { Field, inputClass, textareaClass } from "@/components/ui/primitives";
+import { Field, inputClass } from "@/components/ui/primitives";
 
 export function AppointmentForm({
   projectId,

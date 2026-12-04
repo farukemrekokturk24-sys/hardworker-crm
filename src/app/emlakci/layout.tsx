@@ -30,7 +30,7 @@ export default async function BrokerLayout({
   ]);
 
   return (
-    <div className="min-h-dvh bg-bg flex flex-col">
+    <div className="crm-theme min-h-dvh bg-bg flex flex-col">
       <header className="sticky top-0 z-30 glass border-b border-border">
         <div className="container-x flex items-center justify-between h-16 gap-4">
           <div className="flex items-center gap-4 min-w-0">

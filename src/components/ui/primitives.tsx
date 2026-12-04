@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
+import { Sparkline } from "./crm";
 
 /* --------------------------------------------------------------- Badge */
 
@@ -17,7 +18,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.6875rem] font-bold tracking-wide ring-1 ring-inset",
+        "ui-badge inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.6875rem] font-bold tracking-wide ring-1 ring-inset",
         tone ?? "bg-surface-2 text-ink-soft ring-border",
         className
       )}
@@ -58,13 +59,13 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "flex items-start justify-between gap-4 px-5 py-4 border-b border-border",
+        "flex items-start justify-between gap-4 px-5 py-3.5 border-b border-border",
         className
       )}
     >
       <div className="min-w-0">
-        <h3 className="font-bold text-ink tracking-tight">{title}</h3>
-        {subtitle && <p className="text-sm text-muted mt-0.5">{subtitle}</p>}
+        <h3 className="crm-h2">{title}</h3>
+        {subtitle && <p className="crm-sub mt-0.5">{subtitle}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>
@@ -91,7 +92,7 @@ export function Field({
   return (
     <div className={cn("space-y-1.5", className)}>
       {label && (
-        <label className="block text-[0.8125rem] font-semibold text-ink-soft">
+        <label className="block text-[0.8125rem] font-medium text-ink-soft">
           {label}
           {required && <span className="text-rose-500 ml-0.5">*</span>}
         </label>
@@ -104,18 +105,18 @@ export function Field({
 }
 
 export const inputClass =
-  "w-full h-11 rounded-xl border border-border bg-surface px-3.5 text-sm text-ink " +
+  "inp w-full h-11 rounded-xl border border-border bg-surface px-3.5 text-sm text-ink " +
   "placeholder:text-muted/70 transition-colors " +
   "focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none " +
   "disabled:bg-surface-2 disabled:text-muted";
 
 export const textareaClass =
-  "w-full rounded-xl border border-border bg-surface px-3.5 py-3 text-sm text-ink " +
+  "inp w-full rounded-xl border border-border bg-surface px-3.5 py-3 text-sm text-ink " +
   "placeholder:text-muted/70 transition-colors resize-y min-h-[96px] " +
   "focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none";
 
 export const selectClass =
-  "w-full h-11 rounded-xl border border-border bg-surface px-3 text-sm text-ink " +
+  "inp w-full h-11 rounded-xl border border-border bg-surface px-3 text-sm text-ink " +
   "transition-colors focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none " +
   "appearance-none bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%236b7684%22 stroke-width=%222%22 stroke-linecap=%22round%22><path d=%22M6 9l6 6 6-6%22/></svg>')] " +
   "bg-[length:18px] bg-[right_0.75rem_center] bg-no-repeat pr-10";
@@ -136,68 +137,67 @@ export function EmptyState({
   return (
     <div className="flex flex-col items-center justify-center text-center py-16 px-6">
       {icon && (
-        <div className="h-14 w-14 rounded-2xl bg-surface-2 grid place-items-center text-muted mb-4">
+        <div className="h-11 w-11 rounded-xl bg-surface-2 grid place-items-center text-muted mb-3.5">
           {icon}
         </div>
       )}
-      <h3 className="font-bold text-ink">{title}</h3>
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
       {description && (
-        <p className="text-sm text-muted mt-1.5 max-w-sm">{description}</p>
+        <p className="crm-sub mt-1 max-w-sm">{description}</p>
       )}
-      {action && <div className="mt-5">{action}</div>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }
 
+/**
+ * Ölçüm kartı (geriye dönük API).
+ * Yeni tasarımda renkli ikon kutusu yoktur; ikon varsa tek renk, sessiz
+ * bir işaret olarak sağ üstte durur. Sayı büyük, etiket küçüktür.
+ */
 export function StatCard({
   label,
   value,
   sub,
   icon,
-  tone = "brand",
   trend,
+  spark,
 }: {
   label: string;
   value: ReactNode;
   sub?: string;
   icon?: ReactNode;
+  /** Eski çağrılar için kabul edilir, görsel olarak kullanılmaz. */
   tone?: "brand" | "emerald" | "amber" | "rose" | "violet";
   trend?: { value: number; label?: string };
+  spark?: number[];
 }) {
-  const tones = {
-    brand: "bg-brand-50 text-brand",
-    emerald: "bg-emerald-50 text-emerald-600",
-    amber: "bg-amber-50 text-amber-600",
-    rose: "bg-rose-50 text-rose-600",
-    violet: "bg-violet-50 text-violet-600",
-  };
   return (
     <div className="card p-5">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[0.75rem] font-semibold uppercase tracking-wider text-muted">
-            {label}
-          </p>
-          <p className="t-h2 num mt-2 text-ink">{value}</p>
-          {sub && <p className="text-xs text-muted mt-1">{sub}</p>}
+        <p className="crm-label">{label}</p>
+        {icon && <span className="text-muted/60 shrink-0">{icon}</span>}
+      </div>
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <p className="crm-metric">{value}</p>
+        {spark && spark.length > 1 && <Sparkline points={spark} className="text-ink/25 mb-1" />}
+      </div>
+      {(sub || trend) && (
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
           {trend && (
-            <p
+            <span
               className={cn(
-                "text-xs font-semibold mt-1.5",
-                trend.value >= 0 ? "text-emerald-600" : "text-rose-600"
+                "font-medium",
+                trend.value >= 0 ? "text-[var(--ok)]" : "text-[var(--danger)]"
               )}
             >
-              {trend.value >= 0 ? "▲" : "▼"} %{Math.abs(trend.value)}{" "}
-              <span className="text-muted font-normal">{trend.label}</span>
-            </p>
+              {trend.value >= 0 ? "+" : "−"}%{Math.abs(trend.value)}
+              {trend.label && <span className="text-muted font-normal"> {trend.label}</span>}
+            </span>
           )}
-        </div>
-        {icon && (
-          <div className={cn("h-11 w-11 rounded-xl grid place-items-center shrink-0", tones[tone])}>
-            {icon}
-          </div>
-        )}
-      </div>
+          {sub && <span>{sub}</span>}
+        </p>
+      )}
     </div>
   );
 }
@@ -230,7 +230,7 @@ export function Avatar({
   return (
     <div
       className={cn(
-        "rounded-full grid place-items-center font-bold shrink-0",
+        "ui-avatar rounded-full grid place-items-center font-bold shrink-0",
         sizes[size],
         tone ?? "bg-brand-50 text-brand",
         className

@@ -163,3 +163,17 @@ export function avatarTone(seed: string): string {
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
   return tones[h % tones.length];
 }
+
+/** 0 → "—", 95 → "1 dk 35 sn", 3720 → "1 sa 2 dk" */
+export function sureKisa(saniye: number): string {
+  if (!saniye || saniye < 1) return "—";
+  if (saniye < 60) return `${Math.round(saniye)} sn`;
+  const dk = Math.floor(saniye / 60);
+  if (dk < 60) {
+    const sn = Math.round(saniye % 60);
+    return sn ? `${dk} dk ${sn} sn` : `${dk} dk`;
+  }
+  const sa = Math.floor(dk / 60);
+  const kalanDk = dk % 60;
+  return kalanDk ? `${sa} sa ${kalanDk} dk` : `${sa} sa`;
+}
