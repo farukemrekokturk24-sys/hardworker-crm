@@ -6,6 +6,9 @@ export const BRAND = {
   slogan: "Her Proje Yeni Bir Hayat",
   sloganEn: "Every Project, A New Life",
   phone: "+90 548 840 80 80",
+  // DİKKAT — teyit bekliyor: eski sitede 0546 999 80 80, vercel sitesinde
+  // 0546 996 80 80 yazıyor. Brief: doğrusu teyit edilmeden yayına alınmayacak.
+  // Teyit gelince phone2 / phone2Raw / whatsapp birlikte güncellenmeli.
   phone2: "+90 546 996 80 80",
   phoneRaw: "905488408080",
   phone2Raw: "905469968080",
@@ -21,12 +24,46 @@ export const BRAND = {
   mapsEmbedUrl:
     "https://maps.google.com/maps?cid=2068968978773505361&hl=tr&z=16&output=embed",
   tour360Url: "https://hardworkercyprus.com/360/main/",
+  tour360LuxeraUrl: "https://hardworkercyprus.com/360/luxera",
   social: {
     facebook: "https://fb.com/hardworker.construction",
     instagram: "https://www.instagram.com/hardworker.construction",
     youtube: "https://www.youtube.com/@hardworkerconstruction",
   },
 } as const;
+
+// ---------------------------------------------------------------- 360 turlar
+//
+// Brief: ziyaretçi iki turu karıştırıyor. Genel drone turunun adı artık
+// "360 Proje Turu"; Luxera'nın daire içine kadar inen turu ayrı başlıkta.
+// ARKASINDA GERÇEK TUR OLMAYAN PROJEDE 360 BUTONU GÖSTERİLMEZ — bu yüzden
+// aşağıdaki haritada yalnızca turu doğrulanmış projeler bulunur.
+
+export const TOUR_GENERAL = {
+  url: BRAND.tour360Url,
+  label: "360 Proje Turu",
+  note: "Tüm projeler ve bölgeler (Yeni Boğaziçi, Long Beach) drone turu.",
+} as const;
+
+export const PROJECT_TOURS: Record<string, { url: string; label: string }> = {
+  "luxera-salamis": {
+    url: BRAND.tour360LuxeraUrl,
+    label: "Luxera Salamis Detaylı 360° Tur",
+  },
+};
+
+/**
+ * Projenin gerçek turu varsa döner.
+ * Veritabanındaki tourUrl öncelikli; ancak tur sağlayıcısının demo/araç
+ * adresleri (ör. renderstuff.com panorama viewer) gerçek tur sayılmaz.
+ */
+const SAHTE_TUR = /renderstuff\.com|example\.com|localhost/i;
+
+export function projectTour(slug: string, tourUrl?: string | null) {
+  const db = tourUrl?.trim();
+  if (db && !SAHTE_TUR.test(db)) return { url: db, label: PROJECT_TOURS[slug]?.label ?? "360° Sanal Tur" };
+  return PROJECT_TOURS[slug] ?? null;
+}
 
 export const NAV_LINKS = [
   { href: "/", label: "Ana Sayfa" },

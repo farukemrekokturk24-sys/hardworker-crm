@@ -27,6 +27,8 @@ export type AssistantProject = {
   deliveryLabel: string | null;
   totalUnits: number;
   availableUnits: number;
+  /** Rezerve daire varken proje tükenmiş sayılmaz. */
+  reservedUnits: number;
   types: string[];
   minPriceLabel: string | null;
   downPaymentPct: number | null;
@@ -67,6 +69,7 @@ export async function getAssistantData(): Promise<AssistantData> {
         deliveryLabel: p.deliveryLabel,
         totalUnits: p.units.length,
         availableUnits: available.length,
+        reservedUnits: p.units.filter((u) => u.status === "RESERVED").length,
         types: [...new Set(p.units.map((u) => u.type))],
         // Kayıtsız ziyaretçiye rakam gönderilmez
         minPriceLabel: showPrices && min !== null ? formatPrice(min) : null,

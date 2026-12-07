@@ -163,24 +163,21 @@ export function answer(input: string, data: AssistantData): Reply {
     }
     return {
       text:
-        "Şu an dört projemiz var:\n" +
-        data.projects
-          .map(
-            (p) =>
-              `• ${p.name} — ${p.availableUnits > 0 ? `${p.availableUnits} daire satışta` : "tükendi"}`
-          )
-          .join("\n") +
+        `Şu an ${data.projects.length} projemiz var:\n` +
+        data.projects.map((p) => `• ${p.name} — ${envanterMetni(p)}`).join("\n") +
         "\n\nHangisini detaylı anlatayım?",
       chips: data.projects.map((p) => p.name).slice(0, 4),
     };
   }
 
   /* ------------------------------------------------------------- 360 tur */
+  // Her projede tur yok; olmayan proje için tur sözü verilmez.
   if (has(q, "360", "tur", "sanal", "gez", "video")) {
     return {
       text:
-        "360° sanal turumuzla daireleri tarayıcınızdan adım adım gezebilirsiniz. " +
-        "Sayfadaki “360° Sanal Tur” düğmesinden hemen açabilirsiniz.",
+        "İki turumuz var: tüm projeleri ve bölgeyi kuş bakışı gezdiren “360 Proje Turu” ile " +
+        "Luxera Salamis’in daire içine kadar inen detaylı turu. Turu olan projelerin sayfasında " +
+        "“Turu Başlat” düğmesini görürsünüz.",
       links: [{ label: "Projeleri gör", href: "/projeler" }],
     };
   }
@@ -320,4 +317,16 @@ export function answer(input: string, data: AssistantData): Reply {
     chips: QUICK_CHIPS,
     toWhatsapp: true,
   };
+}
+
+/**
+ * Projenin envanter durumu — site, panel ve WhatsApp metni aynı bilgiyi verir.
+ * Rezerve daire varken proje "tükendi" diye anlatılmaz.
+ */
+function envanterMetni(p: { availableUnits: number; reservedUnits: number; totalUnits: number }) {
+  if (p.availableUnits > 0) return `${p.availableUnits} daire satışta`;
+  if (p.reservedUnits > 0) {
+    return p.reservedUnits === 1 ? "son 1 daire (rezerve)" : `son ${p.reservedUnits} daire (rezerve)`;
+  }
+  return p.totalUnits > 0 ? "tükendi" : "yakında";
 }

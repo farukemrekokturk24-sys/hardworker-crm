@@ -5,7 +5,7 @@ const BASE = siteUrl();
 
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: { userAgent: "*", allow: "/", disallow: ["/panel", "/api"] },
+    rules: { userAgent: "*", allow: "/", disallow: ["/panel", "/emlakci", "/api", "/s/"] },
     sitemap: `${BASE}/sitemap.xml`,
   };
 }

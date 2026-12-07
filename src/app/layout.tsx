@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Inter } from "next/font/google";
+import { Plus_Jakarta_Sans, Inter, Manrope } from "next/font/google";
+import { headers } from "next/headers";
 import "./globals.css";
 import { siteUrl } from "@/lib/env";
+import { DEFAULT_LOCALE, LOCALE_HTML_LANG, dirOf, isLocale } from "@/lib/i18n";
 
 const display = Plus_Jakarta_Sans({
   variable: "--font-display",
@@ -13,6 +15,14 @@ const display = Plus_Jakarta_Sans({
 const sans = Inter({
   variable: "--font-sans",
   subsets: ["latin", "latin-ext"],
+  display: "swap",
+});
+
+// İri, ince ve sıkışık site başlıkları için ayrı grotesk.
+const siteDisplay = Manrope({
+  variable: "--font-hw",
+  subsets: ["latin", "latin-ext"],
+  weight: ["300", "400", "500", "600", "700"],
   display: "swap",
 });
 
@@ -42,15 +52,21 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Dil bilgisini middleware başlığa yazar; <html lang/dir> buradan doğar.
+  const h = await headers();
+  const ham = h.get("x-hw-locale");
+  const locale = isLocale(ham) ? ham : DEFAULT_LOCALE;
+
   return (
-    <html lang="tr" suppressHydrationWarning>
+    <html lang={LOCALE_HTML_LANG[locale]} dir={dirOf(locale)} suppressHydrationWarning>
       <body
-        className={`${display.variable} ${sans.variable} antialiased`}
+        className={`${display.variable} ${sans.variable} ${siteDisplay.variable} antialiased`}
         style={
           {
             "--font-display-stack": `var(--font-display), ui-sans-serif, system-ui, sans-serif`,
             "--font-sans-stack": `var(--font-sans), ui-sans-serif, system-ui, sans-serif`,
+            "--hw-font": `var(--font-hw)`,
           } as React.CSSProperties
         }
       >
