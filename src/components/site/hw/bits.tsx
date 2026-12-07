@@ -1,13 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 
-/** Metni harflere böler; her harf sırayla aşağıdan yükselir. */
-export function Split({ text, delay = 0 }: { text: string; delay?: number }) {
+/**
+ * Metni harflere böler; her harf sırayla aşağıdan yükselir. `accent`
+ * verilen sıradaki harf marka mavisiyle yazılır (logodaki H ve W gibi).
+ */
+export function Split({
+  text,
+  delay = 0,
+  accent,
+}: {
+  text: string;
+  delay?: number;
+  accent?: number;
+}) {
   return (
     <span className="hw-split" aria-label={text}>
       {[...text].map((c, i) => (
-        <span key={i} aria-hidden style={{ ["--i" as string]: i + delay }}>
+        <span
+          key={i}
+          aria-hidden
+          className={i === accent ? "hw-acc" : undefined}
+          style={{ ["--i" as string]: i + delay }}
+        >
           {c === " " ? " " : c}
         </span>
       ))}
@@ -15,7 +30,10 @@ export function Split({ text, delay = 0 }: { text: string; delay?: number }) {
   );
 }
 
-/** Görünüme girince sayan sayaç. */
+/**
+ * Rakam. Bilinçli olarak 0'dan saymaz: değer ilk andan itibaren doğru
+ * görünür; bölümün kendisi açılma animasyonuyla gelir.
+ */
 export function Count({
   to,
   suffix = "",
@@ -25,41 +43,10 @@ export function Count({
   suffix?: string;
   prefix?: string;
 }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [v, setV] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let raf = 0;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      raf = requestAnimationFrame(() => setV(to));
-      return () => cancelAnimationFrame(raf);
-    }
-    // threshold: 0 — viewport'tan uzun bloklarda oran tabanlı eşik hiç dolmaz.
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (!e.isIntersecting) return;
-        io.disconnect();
-        const t0 = performance.now();
-        const tick = (t: number) => {
-          const k = Math.min((t - t0) / 1600, 1);
-          setV(Math.round(to * (1 - Math.pow(1 - k, 4))));
-          if (k < 1) raf = requestAnimationFrame(tick);
-        };
-        raf = requestAnimationFrame(tick);
-      },
-      { threshold: 0 }
-    );
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      cancelAnimationFrame(raf);
-    };
-  }, [to]);
   return (
-    <span ref={ref}>
+    <span>
       {prefix}
-      {v}
+      {to}
       {suffix}
     </span>
   );

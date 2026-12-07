@@ -20,28 +20,14 @@ export function HwShell({ children }: { children: React.ReactNode }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(!preloader);
   const [solid, setSolid] = useState(!preloader);
-  const [pct, setPct] = useState(preloader ? 0 : 100);
 
   /* ---------------------------------------------------------- Ön yükleyici */
+  // Sayaç yok: logo ve ince bir çizgi kısa bir an görünür, sonra perde kalkar.
   useEffect(() => {
     if (!preloader) return;
-    let raf = 0;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      raf = requestAnimationFrame(() => {
-        setPct(100);
-        setReady(true);
-      });
-      return () => cancelAnimationFrame(raf);
-    }
-    const t0 = performance.now();
-    const tick = (t: number) => {
-      const k = Math.min((t - t0) / 1150, 1);
-      setPct(Math.round(100 * (1 - Math.pow(1 - k, 3))));
-      if (k < 1) raf = requestAnimationFrame(tick);
-      else setTimeout(() => setReady(true), 120);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t = setTimeout(() => setReady(true), reduce ? 0 : 950);
+    return () => clearTimeout(t);
   }, [preloader]);
 
 
@@ -61,9 +47,30 @@ export function HwShell({ children }: { children: React.ReactNode }) {
       },
       { threshold: 0, rootMargin: "0px 0px -8% 0px" }
     );
-    root.querySelectorAll<HTMLElement>("[data-reveal]").forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [children]);
+    const izle = () =>
+      root
+        .querySelectorAll<HTMLElement>("[data-reveal]:not(.is-in)")
+        .forEach((el) => io.observe(el));
+    izle();
+    // Layout'un `children`'ı sayfa geçişlerinde aynı kalır; bu yüzden etki
+    // yola (pathname) bağlıdır. Yeni sayfanın içeriği DOM'a sonradan da
+    // gelebilir (akış, geçiş); sonradan gelen öğeler de izlenmeli, yoksa
+    // opaklığı 0'da kalır ve bölüm sayfada "eksik" görünür.
+    let bekleyen: ReturnType<typeof setTimeout> | null = null;
+    const mo = new MutationObserver(() => {
+      if (bekleyen) return;
+      bekleyen = setTimeout(() => {
+        bekleyen = null;
+        izle();
+      }, 60);
+    });
+    mo.observe(root, { childList: true, subtree: true });
+    return () => {
+      io.disconnect();
+      mo.disconnect();
+      if (bekleyen) clearTimeout(bekleyen);
+    };
+  }, [pathname]);
 
   /* ------------------------------------------------- Kaydırma motoru (rAF) */
   useEffect(() => {
@@ -170,7 +177,7 @@ export function HwShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener("resize", onResize);
       wide.removeEventListener("change", onResize);
     };
-  }, [children]);
+  }, [pathname]);
 
   /* --------------------------------------------- "İncele" imleç baloncuğu */
   const cursorRef = useRef<HTMLDivElement>(null);
@@ -209,10 +216,9 @@ export function HwShell({ children }: { children: React.ReactNode }) {
         <div className={`hw-pre ${ready ? "is-done" : ""}`} aria-hidden>
           <div className="hw-pre__inner">
             <Image src="/brand/logo.png" alt="" width={52} height={60} className="hw-pre__logo" priority />
-            <span className="hw-pre__word">hardworker</span>
-            <span className="hw-pre__pct">{pct}</span>
+            <span className="hw-pre__word">Hardworker</span>
           </div>
-          <span className="hw-pre__bar" style={{ transform: `scaleX(${pct / 100})` }} />
+          <span className="hw-pre__bar" />
         </div>
       )}
 

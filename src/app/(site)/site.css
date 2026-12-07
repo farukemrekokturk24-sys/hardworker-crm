@@ -241,13 +241,6 @@
   opacity: 0.6;
   padding-left: 0.5em;
 }
-.hw-pre__pct {
-  font-family: var(--hw-font), sans-serif;
-  font-size: 64px;
-  font-weight: 300;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
-}
 .hw-pre__bar {
   position: absolute;
   left: 0;
@@ -256,7 +249,10 @@
   height: 2px;
   background: var(--hw-accent-2);
   transform-origin: left;
+  transform: scaleX(0);
+  animation: hw-pre-bar 0.95s var(--hw-ease-io) forwards;
 }
+@keyframes hw-pre-bar { to { transform: scaleX(1); } }
 @keyframes hw-pre-off { to { visibility: hidden; } }
 @keyframes hw-pulse { 50% { opacity: 0.5; transform: scale(0.94); } }
 
@@ -458,12 +454,13 @@
 .hw-hero__title {
   position: absolute;
   left: 3vw;
-  top: clamp(96px, 14vh, 150px);
+  top: clamp(104px, 15vh, 160px);
   font-family: var(--hw-font), sans-serif;
-  font-weight: 500;
-  font-size: clamp(4.6rem, 18.5vw, 19.5rem);
-  letter-spacing: -0.07em;
-  line-height: 0.78;
+  font-weight: 600;
+  font-size: clamp(3.6rem, 14.2vw, 15.5rem);
+  letter-spacing: -0.045em;
+  line-height: 0.86;
+  text-shadow: 0 18px 60px rgba(8, 14, 22, 0.28);
   transform: translate3d(0, calc(var(--hp, 0) * -22vh), 0);
   opacity: calc(1 - var(--hp, 0) * 1.3);
 }
@@ -473,15 +470,28 @@
   clip-path: inset(-40% -6% -4% -6%);
   padding-bottom: 0.04em;
 }
-.hw-hero__l2 { margin-left: 21vw; margin-top: -0.06em; }
+.hw-hero__l2 { margin-left: 13vw; margin-top: 0.02em; }
+/* Logodaki gibi: H ve W marka mavisi */
+.hw-hero__title .hw-acc { color: #8cc4ee; }
 .hw-hero__sub {
-  display: block;
-  margin: 0.4em 0 -0.2em 21.5vw;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0.55em 0 0.35em 13.4vw;
   font-family: var(--font-sans-stack);
   font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
   line-height: 1;
+  text-shadow: none;
+}
+.hw-hero__sub::before {
+  content: "";
+  width: 44px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.7;
 }
 .hw-hero__star {
   position: absolute;
@@ -1278,16 +1288,27 @@
   display: block;
   margin-top: 30px;
   font-family: var(--hw-font), sans-serif;
-  font-size: 21.5vw;
+  font-size: 13.6vw;
   font-weight: 600;
-  letter-spacing: -0.075em;
-  line-height: 0.74;
+  letter-spacing: -0.045em;
+  line-height: 0.8;
   text-align: center;
   white-space: nowrap;
   color: rgba(20, 24, 30, 0.07);
-  height: 0.62em;
+  height: 0.6em;
   overflow: hidden;
 }
+.hw-foot__credit {
+  margin: 0 !important;
+  padding: 18px 16px 22px !important;
+  border-top: 1px solid var(--hw-line);
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--hw-soft);
+}
+.hw-foot__credit strong { font-weight: 600; letter-spacing: 0.3em; color: var(--hw-ink, #14181e); }
 
 /* ==========================================================================
    Tablet / mobil
@@ -1302,9 +1323,10 @@
   .hw-nav__menu { display: grid; }
 
   .hw-hero__frame { height: max(100svh, 600px); }
-  .hw-hero__title { left: 16px; top: 118px; font-size: 25vw; }
-  .hw-hero__l2 { margin-left: 12vw; }
-  .hw-hero__sub { margin-left: 13vw; font-size: 10px; }
+  .hw-hero__title { left: 16px; top: 118px; font-size: 18.5vw; }
+  .hw-hero__l2 { margin-left: 8vw; }
+  .hw-hero__sub { margin-left: 8.4vw; font-size: 9px; letter-spacing: 0.3em; gap: 10px; }
+  .hw-hero__sub::before { width: 24px; }
   .hw-hero__note { top: auto; bottom: 230px; right: 16px; }
   .hw-hero__star { top: auto; bottom: 170px; left: 18px; width: 20px; }
   .hw-hero__claim { left: 16px; bottom: 70px; font-size: 11px; }

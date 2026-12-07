@@ -58,13 +58,13 @@ export function HwHome({
               tipografik kurgusudur, erişilebilir ad bitişik verilir. */}
           <h1 className="hw-hero__title" aria-label="Hardworker Construction">
             <span className="hw-hero__l1">
-              <Split text="hard" />
+              <Split text="HARD" accent={0} />
             </span>
-            <span className="hw-hero__sub hw-fade" style={{ ["--d" as string]: "700ms" }}>
-              construction ltd.
+            <span className="hw-hero__sub hw-fade" lang="en" style={{ ["--d" as string]: "700ms" }}>
+              Construction Ltd.
             </span>
             <span className="hw-hero__l2">
-              <Split text="worker" delay={4} />
+              <Split text="WORKER" delay={4} accent={0} />
             </span>
           </h1>
 

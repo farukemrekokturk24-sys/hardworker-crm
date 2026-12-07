@@ -45,7 +45,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
         locale={l}
         homeLabel={d.nav.home}
         crumbs={[{ href: "/hakkimizda", label: d.nav.about }]}
-        eyebrow="Hardworker Construction Ltd."
+        eyebrow="HARDWORKER CONSTRUCTION LTD."
         title={`${yil} yıldır Kıbrıs'ta yaşam alanları inşa ediyoruz`}
         lead="Her projede aynı disiplini uyguluyoruz: sağlam mühendislik, dürüst iletişim ve zamanında teslim."
         image={projects[0]?.cover ?? null}

@@ -5,6 +5,14 @@ import { FacebookIcon, InstagramIcon, YoutubeIcon } from "@/components/brand/soc
 import { BRAND } from "@/lib/constants";
 import { localePath, type Locale } from "@/lib/i18n";
 import type { Dict } from "@/i18n";
+import { Cinzel } from "next/font/google";
+
+// Yalnızca imza satırında kullanılır; ayrı yüklenir.
+const cinzel = Cinzel({
+  subsets: ["latin"],
+  weight: ["400", "600"],
+  display: "swap",
+});
 
 export type FooterProject = { slug: string; name: string };
 
@@ -87,8 +95,11 @@ export function HwFooter({
         </span>
       </div>
       <span className="hw-foot__giant" aria-hidden>
-        hardworker
+        HARDWORKER
       </span>
+      <p className={`hw-foot__credit ${cinzel.className}`}>
+        Designed and powered by <strong>PARLA</strong>
+      </p>
     </footer>
   );
 }
