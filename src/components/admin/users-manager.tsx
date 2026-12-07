@@ -1,14 +1,18 @@
 "use client";
 
 import { useActionState, useState, useTransition, useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
-  Plus, Loader2, X, UserPlus, Power, Pencil, Trash2, Check, Link2, } from "lucide-react";
+  Plus, Loader2, X, UserPlus, Power, Pencil, Trash2, Check, Link2, KeyRound, } from "lucide-react";
 import { Card, CardHeader, Badge, Avatar, Field, inputClass, selectClass } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import {
-  createUser, updateUser, deleteUser, toggleUserActive, type ActionState,
+  createUser, updateUser, deleteUser, toggleUserActive, resetUserPassword, type ActionState,
 } from "@/app/panel/(crm)/actions";
+import { CredentialsCard } from "@/components/admin/credentials-card";
+import type { GirisBilgisi } from "@/lib/hesaplar";
 import { ROLE_LABELS } from "@/lib/constants";
+import { isBroker } from "@/lib/permissions";
 import { formatDateTime, avatarTone, cn } from "@/lib/utils";
 
 export type ManagedUser = {
@@ -24,6 +28,10 @@ export type ManagedUser = {
   accountManagerName: string | null;
   introducedById: string | null;
   introducedByName: string | null;
+  parentBrokerId: string | null;
+  parentBrokerName: string | null;
+  /** Geçici şifreyle açıldı, henüz kendi şifresini belirlemedi */
+  waitingFirstLogin: boolean;
   lastLogin: string | null;
   leadCount: number;
   dealCount: number;
@@ -36,7 +44,10 @@ const ROLE_TONE: Record<string, string> = {
   MARKETING: "bg-amber-50 text-amber-700 ring-amber-200",
   VIEWER: "bg-surface-2 text-muted ring-border",
   BROKER: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  BROKER_OWNER: "bg-teal-50 text-teal-700 ring-teal-200",
 };
+
+type Ana = { id: string; name: string; company: string | null };
 
 export function UsersManager({
   users,
@@ -51,10 +62,18 @@ export function UsersManager({
   staffOptions: { id: string; name: string }[];
 }) {
   const [showForm, setShowForm] = useState(false);
+  const [formKey, setFormKey] = useState(0);
   const [editing, setEditing] = useState<ManagedUser | null>(null);
 
-  const staff = users.filter((u) => u.role !== "BROKER");
-  const brokers = users.filter((u) => u.role === "BROKER");
+  const staff = users.filter((u) => !isBroker(u.role));
+  const brokers = users.filter((u) => isBroker(u.role));
+  const owners: Ana[] = users
+    .filter((u) => u.role === "BROKER_OWNER" && u.active)
+    .map((u) => ({ id: u.id, name: u.name, company: u.company }));
+  const kapat = () => {
+    setShowForm(false);
+    setFormKey((k) => k + 1);
+  };
 
   return (
     <div className="space-y-5">
@@ -72,7 +91,7 @@ export function UsersManager({
             subtitle="Şirket içi ekip üyesi ya da dış emlakçı ekleyin."
           />
           <div className="p-5">
-            <UserForm mode="create" staffOptions={staffOptions} onDone={() => setShowForm(false)} />
+            <UserForm key={formKey} mode="create" staffOptions={staffOptions} owners={owners} onDone={kapat} />
           </div>
         </Card>
       )}
@@ -97,7 +116,12 @@ export function UsersManager({
       />
 
       {editing && (
-        <EditModal user={editing} staffOptions={staffOptions} onClose={() => setEditing(null)} />
+        <EditModal
+          user={editing}
+          staffOptions={staffOptions}
+          owners={owners.filter((o) => o.id !== editing.id)}
+          onClose={() => setEditing(null)}
+        />
       )}
     </div>
   );
@@ -167,6 +191,11 @@ function UserTable({
                         {u.email}
                         {u.company && ` · ${u.company}`}
                       </p>
+                      {u.parentBrokerName && (
+                        <p className="text-xs text-muted truncate">
+                          Ana hesap: <span className="text-ink-soft">{u.parentBrokerName}</span>
+                        </p>
+                      )}
                     </div>
                   </div>
                 </td>
@@ -217,7 +246,9 @@ function UserTable({
                 <td className="num">{u.leadCount}</td>
                 <td className="num">{u.dealCount}</td>
                 <td className="text-[0.75rem] text-muted whitespace-nowrap">
-                  {u.lastLogin ? formatDateTime(u.lastLogin) : "Hiç"}
+                  {u.waitingFirstLogin
+                    ? <span className="text-sky-700 font-medium">İlk giriş bekleniyor</span>
+                    : u.lastLogin ? formatDateTime(u.lastLogin) : "Hiç"}
                 </td>
                 <td>
                   <Badge
@@ -241,6 +272,7 @@ function UserTable({
                     </button>
                     {u.id !== currentUserId && (
                       <>
+                        <ResetPassword id={u.id} name={u.name} />
                         <ToggleActive id={u.id} active={u.active} />
                         <DeleteUser id={u.id} name={u.name} />
                       </>
@@ -275,6 +307,50 @@ function CopyLink({ url }: { url: string }) {
       {copied ? <Check size={13} className="text-emerald-600" /> : <Link2 size={13} />}
       <span className="truncate">{copied ? "Kopyalandı" : url.replace(/^https?:\/\//, "")}</span>
     </button>
+  );
+}
+
+/**
+ * Direktörün "Şifre sıfırla" düğmesi: yeni geçici şifre üretilir ve yalnızca
+ * burada bir kez gösterilir. Kullanıcının açık oturumları kapanır.
+ */
+function ResetPassword({ id, name }: { id: string; name: string }) {
+  const [pending, start] = useTransition();
+  const [bilgi, setBilgi] = useState<GirisBilgisi | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  return (
+    <>
+      <button
+        disabled={pending}
+        onClick={() => {
+          if (!confirm(`${name} için yeni geçici şifre üretilsin mi? Mevcut şifresi ve açık oturumları geçersiz olur.`)) return;
+          start(async () => {
+            const r = await resetUserPassword(id);
+            if (r.credentials) setBilgi(r.credentials);
+            else setErr(r.error ?? "Şifre sıfırlanamadı.");
+          });
+        }}
+        aria-label={`${name} için şifre sıfırla`}
+        title="Şifre sıfırla"
+        className="h-8 w-8 rounded-lg grid place-items-center text-muted hover:text-brand hover:bg-brand-50 transition-colors disabled:opacity-60"
+      >
+        {pending ? <Loader2 size={15} className="animate-spin" /> : <KeyRound size={15} />}
+      </button>
+      {err && <span className="text-[0.6875rem] text-rose-600 font-medium ml-1">{err}</span>}
+      {/* Tablo hücresinin içinden değil, body'ye taşınarak açılır; aksi hâlde
+          kaydırma kabı "fixed" katmanı kendi içine hapseder. */}
+      {bilgi &&
+        createPortal(
+          <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center text-left">
+            <div className="absolute inset-0 bg-dark/50 backdrop-blur-sm anim-fade" onClick={() => setBilgi(null)} />
+            <div className="relative w-full sm:max-w-lg card rounded-t-3xl sm:rounded-2xl anim-slide-up sm:anim-scale safe-b p-5">
+              <CredentialsCard credentials={bilgi} onClose={() => setBilgi(null)} />
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
   );
 }
 
@@ -327,10 +403,12 @@ function DeleteUser({ id, name }: { id: string; name: string }) {
 function EditModal({
   user,
   staffOptions,
+  owners,
   onClose,
 }: {
   user: ManagedUser;
   staffOptions: { id: string; name: string }[];
+  owners: Ana[];
   onClose: () => void;
 }) {
   return (
@@ -351,7 +429,7 @@ function EditModal({
           </button>
         </div>
         <div className="p-5">
-          <UserForm mode="edit" user={user} staffOptions={staffOptions} onDone={onClose} />
+          <UserForm mode="edit" user={user} staffOptions={staffOptions} owners={owners} onDone={onClose} />
         </div>
       </div>
     </div>
@@ -362,23 +440,33 @@ function UserForm({
   mode,
   user,
   staffOptions,
+  owners,
   onDone,
 }: {
   mode: "create" | "edit";
   user?: ManagedUser;
   staffOptions: { id: string; name: string }[];
+  owners: Ana[];
   onDone: () => void;
 }) {
   const action = mode === "create" ? createUser : updateUser;
   const [state, formAction, pending] = useActionState<ActionState, FormData>(action, {});
   const [role, setRole] = useState(user?.role ?? "AGENT");
+  const [parent, setParent] = useState(user?.parentBrokerId ?? "");
 
-  // Başarıdan sonra formu kapat — render sırasında değil, efekt içinde.
+  // Düzenlemede başarıdan sonra formu kapat — render sırasında değil, efekt içinde.
+  // Yeni hesapta giriş bilgileri gösterilir; kullanıcı "Tamam" ile kapatır.
   useEffect(() => {
-    if (!state.ok) return;
+    if (!state.ok || state.credentials) return;
     const t = setTimeout(onDone, 250);
     return () => clearTimeout(t);
-  }, [state.ok, onDone]);
+  }, [state.ok, state.credentials, onDone]);
+
+  if (state.ok && state.credentials) {
+    return <CredentialsCard credentials={state.credentials} onClose={onDone} />;
+  }
+
+  const altKullanici = role === "BROKER" && !!parent;
 
   return (
     <form action={formAction} className="space-y-4">
@@ -415,6 +503,27 @@ function UserForm({
       </div>
 
       {role === "BROKER" && (
+        <Field
+          label="Bağlı olduğu acente ana hesabı"
+          hint="Boş bırakılırsa tekil emlakçıdır. Alt kullanıcının ofisi ve sorumlusu ana hesaptan gelir."
+        >
+          <select
+            name="parentBrokerId"
+            value={parent}
+            onChange={(e) => setParent(e.target.value)}
+            className={selectClass}
+          >
+            <option value="">Yok — tekil emlakçı</option>
+            {owners.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.company ? `${o.company} — ${o.name}` : o.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+
+      {isBroker(role) && !(mode === "create" && altKullanici) && (
         <div className="grid sm:grid-cols-3 gap-4">
           <Field label="Bağlı olduğu ofis / firma" hint="Emlakçı listesinde görünür.">
             <input name="company" defaultValue={user?.company ?? ""} className={inputClass} />
@@ -452,20 +561,12 @@ function UserForm({
         </div>
       )}
 
-      <Field
-        label={mode === "create" ? "Şifre" : "Yeni şifre"}
-        required={mode === "create"}
-        hint={mode === "create" ? "En az 6 karakter." : "Boş bırakırsanız şifre değişmez."}
-      >
-        <input
-          name="password"
-          type="password"
-          required={mode === "create"}
-          minLength={6}
-          autoComplete="new-password"
-          className={inputClass}
-        />
-      </Field>
+      {mode === "create" && (
+        <p className="text-xs text-muted">
+          Şifre girmeniz gerekmez: sistem geçici bir şifre üretir ve bir kez
+          gösterir. Kullanıcı ilk girişte kendi şifresini belirler.
+        </p>
+      )}
 
       {state.error && (
         <p className="text-sm text-rose-600 bg-rose-50 rounded-xl px-3.5 py-2.5 font-medium">

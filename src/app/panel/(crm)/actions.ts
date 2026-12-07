@@ -4,24 +4,26 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireSession, logout, logActivity } from "@/lib/auth";
-import { assertCan } from "@/lib/permissions";
-import { nextDealRef, nextLeadRef, upsertLead } from "@/lib/leads";
-import { normalizePhone, slugify } from "@/lib/utils";
+import { requireSession, logout, logActivity, geciciSifre, hashPassword } from "@/lib/auth";
+import { assertCan, can, isBroker, isDirector } from "@/lib/permissions";
+import { nextDealRef, kayitEkle, onayKarari } from "@/lib/leads";
+import { assertLeadErisimi, leadEtiketi } from "@/lib/lead-gizlilik";
+import { bildir, direktorler } from "@/lib/notify";
+import { LEAD_STATUS_LABELS, STATUS_REASON_REQUIRED } from "@/lib/constants";
+import {
+  emlakciHesabiAc, nextShareCode, siteAdresi, type GirisBilgisi,
+} from "@/lib/hesaplar";
 
-export type ActionState = { ok?: boolean; error?: string };
+export type { GirisBilgisi };
 
-/** Emlakçı için okunabilir, benzersiz paylaşım kodu üretir (ör. "ayse-4f2a"). */
-async function nextShareCode(name: string): Promise<string> {
-  const base =
-    slugify(name).split("-").slice(0, 2).join("-").slice(0, 18) || "emlakci";
-  for (let i = 0; i < 20; i++) {
-    const code = `${base}-${Math.random().toString(36).slice(2, 6)}`;
-    const taken = await prisma.user.findUnique({ where: { shareCode: code } });
-    if (!taken) return code;
-  }
-  return `emlakci-${Date.now().toString(36)}`;
-}
+export type ActionState = {
+  ok?: boolean;
+  error?: string;
+  /** Hata olmayan bilgi mesajı (ör. "Kayıt onaya düştü") */
+  message?: string;
+  credentials?: GirisBilgisi;
+};
+
 
 export async function logoutAction() {
   await logout();
@@ -30,9 +32,20 @@ export async function logoutAction() {
 
 /* =========================================================== LEAD'LER */
 
-export async function updateLeadStatus(leadId: string, status: string) {
+/**
+ * Lead aşamasını değiştirir. "Pasif / Olumsuz"a alırken neden zorunludur
+ * (cevap vermedi, fiyatı yüksek buldu…); neden aşama geçmişine yazılır.
+ */
+export async function updateLeadStatus(leadId: string, status: string, note?: string) {
   const s = await requireSession();
   assertCan(s.role, "leads");
+  await assertLeadErisimi(s, leadId);
+
+  if (!LEAD_STATUS_LABELS[status]) return { error: "Geçersiz aşama." };
+  const neden = (note ?? "").trim();
+  if ((STATUS_REASON_REQUIRED as readonly string[]).includes(status) && neden.length < 3) {
+    return { error: "Pasif / Olumsuz için nedeni yazın." };
+  }
 
   const lead = await prisma.lead.findUnique({ where: { id: leadId } });
   if (!lead) return { error: "Lead bulunamadı." };
@@ -48,11 +61,15 @@ export async function updateLeadStatus(leadId: string, status: string) {
       },
     }),
     prisma.leadStatusHistory.create({
-      data: { leadId, fromStatus: lead.status, toStatus: status, userId: s.uid },
+      data: {
+        leadId, fromStatus: lead.status, toStatus: status, userId: s.uid,
+        note: neden || null,
+      },
     }),
   ]);
 
-  await logActivity(s.uid, "status_changed", "lead", leadId, `${lead.name}: ${lead.status} → ${status}`);
+  // Kayıt özetine müşteri adı yazılmaz; lead numarası yeterli.
+  await logActivity(s.uid, "status_changed", "lead", leadId, `${leadEtiketi(lead.no)}: ${lead.status} → ${status}`);
   revalidatePath("/panel/leadler");
   revalidatePath(`/panel/leadler/${leadId}`);
   return { ok: true };
@@ -60,7 +77,11 @@ export async function updateLeadStatus(leadId: string, status: string) {
 
 export async function assignLead(leadId: string, userId: string | null) {
   const s = await requireSession();
-  assertCan(s.role, "leads");
+  assertCan(s.role, "leads.assign");
+  if (userId) {
+    const hedef = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, active: true } });
+    if (!hedef?.active || isBroker(hedef.role)) return { error: "Geçersiz danışman." };
+  }
 
   await prisma.lead.update({
     where: { id: leadId },
@@ -75,6 +96,8 @@ export async function assignLead(leadId: string, userId: string | null) {
 export async function updateLeadTemp(leadId: string, temp: string) {
   const s = await requireSession();
   assertCan(s.role, "leads");
+  await assertLeadErisimi(s, leadId);
+  if (!["HOT", "WARM", "COLD"].includes(temp)) return { error: "Geçersiz değer." };
   await prisma.lead.update({ where: { id: leadId }, data: { temp } });
   revalidatePath(`/panel/leadler/${leadId}`);
   return { ok: true };
@@ -90,6 +113,7 @@ export async function addLeadNote(
   const leadId = String(formData.get("leadId") ?? "");
   const body = String(formData.get("body") ?? "").trim();
   if (!leadId || !body) return { error: "Not boş olamaz." };
+  await assertLeadErisimi(s, leadId);
 
   await prisma.$transaction([
     prisma.leadNote.create({ data: { leadId, userId: s.uid, body } }),
@@ -113,6 +137,7 @@ export async function addLeadActivity(
   const outcome = String(formData.get("outcome") ?? "").trim();
 
   if (!leadId || !title) return { error: "Başlık gerekli." };
+  await assertLeadErisimi(s, leadId);
 
   await prisma.$transaction([
     prisma.leadActivity.create({
@@ -142,6 +167,11 @@ const leadSchema = z.object({
   message: z.string().optional(),
 });
 
+/**
+ * Panelden elle lead ekleme. Ad ya da telefon mevcut bir kayıtla eşleşirse
+ * kayıt direktör onayına düşer; danışmana eşleşen kaydın kime ait olduğu
+ * gösterilmez.
+ */
 export async function createLead(
   _prev: ActionState,
   formData: FormData
@@ -155,18 +185,15 @@ export async function createLead(
   }
   const d = parsed.data;
 
-  const existing = await prisma.lead.findFirst({
-    where: { phone: normalizePhone(d.phone), deletedAt: null },
-  });
-  if (existing) {
-    return { error: `Bu numara zaten kayıtlı: ${existing.refNo} — ${existing.name}` };
-  }
+  // Danışman lead'i yalnızca kendine atayabilir; atama yetkisi olan seçer.
+  const assignedToId = can(s.role, "leads.assign")
+    ? d.assignedToId || null
+    : s.role === "AGENT" ? s.uid : null;
 
-  const lead = await prisma.lead.create({
-    data: {
-      refNo: await nextLeadRef(),
+  const sonuc = await kayitEkle(
+    {
       name: d.name,
-      phone: normalizePhone(d.phone),
+      phone: d.phone,
       email: d.email || null,
       country: d.country || null,
       source: d.source || "MANUAL",
@@ -174,32 +201,161 @@ export async function createLead(
       purpose: d.purpose || null,
       budgetMin: d.budgetMin ? Number(d.budgetMin) : null,
       budgetMax: d.budgetMax ? Number(d.budgetMax) : null,
-      assignedToId: d.assignedToId || null,
+      assignedToId,
       message: d.message || null,
-      score: 50,
-      temp: "WARM",
     },
-  });
+    s
+  );
 
-  await prisma.$transaction([
-    prisma.leadStatusHistory.create({ data: { leadId: lead.id, toStatus: "NEW", userId: s.uid } }),
-    prisma.leadActivity.create({
-      data: { leadId: lead.id, userId: s.uid, type: "SYSTEM", title: "Lead panelden oluşturuldu" },
-    }),
-  ]);
+  if (sonuc.durum === "ONAYDA") {
+    await logActivity(s.uid, "created", "pending_lead", null, "Kayıt direktör onayına düştü");
+    return {
+      ok: true,
+      message:
+        "Kayıt onaya düştü. Bu müşteri sistemdeki bir kayıtla eşleşti; direktör onaylayınca listenize eklenecek.",
+    };
+  }
+  if (sonuc.durum === "KENDI") {
+    return { error: `Bu müşteri zaten kayıtlı: ${leadEtiketi(sonuc.lead.no)}.` };
+  }
 
-  await logActivity(s.uid, "created", "lead", lead.id, `${lead.name} eklendi`);
+  await logActivity(s.uid, "created", "lead", sonuc.lead.id, `${leadEtiketi(sonuc.lead.no)} eklendi`);
   revalidatePath("/panel/leadler");
-  redirect(`/panel/leadler/${lead.id}`);
+  redirect(`/panel/leadler/${sonuc.lead.id}`);
 }
 
-export async function deleteLead(leadId: string) {
+/**
+ * Lead silme yalnızca direktördedir. Diğer roller silme isteği gönderir;
+ * istek direktöre bildirim olarak düşer.
+ */
+export async function deleteLead(leadId: string): Promise<ActionState> {
   const s = await requireSession();
-  assertCan(s.role, "leads.delete");
-  await prisma.lead.update({ where: { id: leadId }, data: { deletedAt: new Date() } });
-  await logActivity(s.uid, "deleted", "lead", leadId, "Lead silindi");
+  if (!isDirector(s.role)) return { error: "Lead silmek için direktör onayı gerekir." };
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { no: true } });
+  if (!lead) return { error: "Lead bulunamadı." };
+  await prisma.lead.update({
+    where: { id: leadId },
+    data: { deletedAt: new Date(), deleteRequestedAt: null },
+  });
+  await logActivity(s.uid, "deleted", "lead", leadId, `${leadEtiketi(lead.no)} silindi`);
   revalidatePath("/panel/leadler");
+  revalidatePath("/panel/onaylar");
   redirect("/panel/leadler");
+}
+
+/** Danışmanın silme isteği — direktör onaylayana kadar lead yerinde kalır. */
+export async function requestLeadDelete(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const s = await requireSession();
+  assertCan(s.role, "leads");
+  const leadId = String(formData.get("leadId") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (reason.length < 3) return { error: "Silme nedenini yazın." };
+  await assertLeadErisimi(s, leadId);
+
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: { no: true, deleteRequestedAt: true },
+  });
+  if (!lead) return { error: "Lead bulunamadı." };
+  if (lead.deleteRequestedAt) return { ok: true, message: "Silme isteği zaten direktörde." };
+
+  await prisma.lead.update({
+    where: { id: leadId },
+    data: { deleteRequestedAt: new Date(), deleteRequestedById: s.uid, deleteReason: reason },
+  });
+  await prisma.leadActivity.create({
+    data: { leadId, userId: s.uid, type: "SYSTEM", title: "Silme isteği gönderildi", detail: reason },
+  });
+  await Promise.all(
+    (await direktorler()).map((userId) =>
+      bildir({
+        userId,
+        kind: "DELETE_REQUEST",
+        title: `Silme isteği: ${leadEtiketi(lead.no)}`,
+        body: `${s.name}: ${reason}`,
+        href: "/panel/onaylar",
+        leadId,
+      })
+    )
+  );
+  await logActivity(s.uid, "updated", "lead", leadId, `${leadEtiketi(lead.no)} için silme isteği`);
+  revalidatePath(`/panel/leadler/${leadId}`);
+  return { ok: true, message: "Silme isteği direktöre iletildi." };
+}
+
+/** Direktör silme isteğini reddeder; lead olduğu gibi kalır. */
+export async function rejectLeadDelete(leadId: string): Promise<ActionState> {
+  const s = await requireSession();
+  if (!isDirector(s.role)) return { error: "Yetkiniz yok." };
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: { no: true, deleteRequestedById: true },
+  });
+  if (!lead) return { error: "Lead bulunamadı." };
+  await prisma.lead.update({
+    where: { id: leadId },
+    data: { deleteRequestedAt: null, deleteRequestedById: null, deleteReason: null },
+  });
+  await prisma.leadActivity.create({
+    data: { leadId, userId: s.uid, type: "SYSTEM", title: "Silme isteği reddedildi" },
+  });
+  if (lead.deleteRequestedById) {
+    await bildir({
+      userId: lead.deleteRequestedById,
+      kind: "DELETE_REQUEST",
+      title: `${leadEtiketi(lead.no)} silinmedi`,
+      body: "Direktör silme isteğini onaylamadı; kayıt listede kalıyor.",
+      href: `/panel/leadler/${leadId}`,
+      leadId,
+    });
+  }
+  revalidatePath("/panel/onaylar");
+  return { ok: true };
+}
+
+/** Direktör silme isteğini onaylar (yumuşak silme). */
+export async function approveLeadDelete(leadId: string): Promise<ActionState> {
+  const s = await requireSession();
+  if (!isDirector(s.role)) return { error: "Yetkiniz yok." };
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: { no: true, deleteRequestedById: true },
+  });
+  if (!lead) return { error: "Lead bulunamadı." };
+  await prisma.lead.update({ where: { id: leadId }, data: { deletedAt: new Date() } });
+  await logActivity(s.uid, "deleted", "lead", leadId, `${leadEtiketi(lead.no)} silme isteği onaylandı`);
+  if (lead.deleteRequestedById) {
+    await bildir({
+      userId: lead.deleteRequestedById,
+      kind: "DELETE_REQUEST",
+      title: `${leadEtiketi(lead.no)} silindi`,
+      body: "Direktör silme isteğinizi onayladı.",
+      href: "/panel/leadler",
+    });
+  }
+  revalidatePath("/panel/onaylar");
+  revalidatePath("/panel/leadler");
+  return { ok: true };
+}
+
+/** Çakışan kayıt için direktör kararı. */
+export async function decidePendingLead(
+  pendingId: string,
+  karar: "APPROVED" | "REJECTED"
+): Promise<ActionState> {
+  const s = await requireSession();
+  const r = await onayKarari(pendingId, karar, s);
+  if (!r.ok) return { error: r.error };
+  await logActivity(
+    s.uid, "updated", "pending_lead", pendingId,
+    karar === "APPROVED" ? "Çakışan kayıt onaylandı" : "Çakışan kayıt reddedildi"
+  );
+  revalidatePath("/panel/onaylar");
+  revalidatePath("/panel/leadler");
+  return { ok: true };
 }
 
 /* ========================================================== RANDEVULAR */
@@ -214,6 +370,7 @@ export async function createAppointment(
   const leadId = String(formData.get("leadId") ?? "");
   const startsAt = String(formData.get("startsAt") ?? "");
   if (!leadId || !startsAt) return { error: "Lead ve tarih gerekli." };
+  await assertLeadErisimi(s, leadId);
 
   await prisma.appointment.create({
     data: {
@@ -238,17 +395,29 @@ export async function createAppointment(
   return { ok: true };
 }
 
+/** Randevunun lead'i izleyicinin kapsamında mı. */
+async function randevuErisimi(s: { uid: string; role: string }, id: string) {
+  const a = await prisma.appointment.findUnique({ where: { id }, select: { leadId: true } });
+  if (!a) throw new Error("NOT_FOUND");
+  await assertLeadErisimi(s, a.leadId);
+  return a;
+}
+
 export async function updateAppointmentStatus(id: string, status: string) {
   const s = await requireSession();
   assertCan(s.role, "appointments");
+  const a = await randevuErisimi(s, id);
   await prisma.appointment.update({ where: { id }, data: { status } });
   revalidatePath("/panel/randevular");
+  revalidatePath(`/panel/leadler/${a.leadId}`);
+  revalidatePath("/panel", "layout");
   return { ok: true };
 }
 
 export async function deleteAppointment(id: string) {
   const s = await requireSession();
   assertCan(s.role, "appointments");
+  await randevuErisimi(s, id);
   await prisma.appointment.delete({ where: { id } });
   revalidatePath("/panel/randevular");
   return { ok: true };
@@ -269,6 +438,7 @@ export async function createDeal(
   if (!leadId || !unitId || !agreedPrice) {
     return { error: "Lead, daire ve anlaşılan fiyat gerekli." };
   }
+  await assertLeadErisimi(s, leadId);
 
   const unit = await prisma.unit.findUnique({ where: { id: unitId } });
   if (!unit) return { error: "Daire bulunamadı." };
@@ -470,13 +640,16 @@ export async function createTask(
   if (!title) return { error: "Görev başlığı gerekli." };
 
   const due = String(formData.get("dueDate") ?? "");
+  const leadId = String(formData.get("leadId") ?? "") || null;
+  // Danışman yalnızca kapsamındaki bir lead'e görev bağlayabilir.
+  if (leadId) await assertLeadErisimi(s, leadId);
   await prisma.task.create({
     data: {
       title,
       detail: String(formData.get("detail") ?? "") || null,
       dueDate: due ? new Date(due) : null,
       priority: String(formData.get("priority") ?? "NORMAL"),
-      leadId: String(formData.get("leadId") ?? "") || null,
+      leadId,
       assignedToId: String(formData.get("assignedToId") ?? "") || s.uid,
       createdById: s.uid,
     },
@@ -584,6 +757,7 @@ export async function deleteProjectImage(imageId: string) {
 
 /* ========================================================= KULLANICILAR */
 
+/** Şirket içi kullanıcı (yönetici) ya da emlakçı (yetkili personel) ekler. */
 export async function createUser(
   _prev: ActionState,
   formData: FormData
@@ -591,47 +765,72 @@ export async function createUser(
   const s = await requireSession();
 
   const role = String(formData.get("role") ?? "AGENT");
-  // Emlakçı (acente) hesabını satış danışmanı da açabilir; şirket içi
-  // kullanıcı açmak yalnızca yöneticinin yetkisindedir.
-  if (role === "BROKER") assertCan(s.role, "brokers.create");
-  else assertCan(s.role, "*");
-
-  const { hashPassword } = await import("@/lib/auth");
   const email = String(formData.get("email") ?? "").toLowerCase().trim();
   const name = String(formData.get("name") ?? "").trim();
-  const password = String(formData.get("password") ?? "");
+  const phone = String(formData.get("phone") ?? "").trim() || null;
 
-  if (!email || !name || password.length < 6) {
-    return { error: "Ad, e-posta ve en az 6 karakterli şifre gerekli." };
+  // Emlakçı (acente) hesabını satış danışmanı da açabilir; şirket içi
+  // kullanıcı açmak yalnızca yöneticinin yetkisindedir.
+  if (isBroker(role)) {
+    assertCan(s.role, "brokers.create");
+    // Danışman yalnızca kendisini sorumlu olarak atayabilir.
+    const accountManagerId =
+      s.role === "AGENT" ? s.uid : String(formData.get("accountManagerId") ?? "") || null;
+    const parentBrokerId = String(formData.get("parentBrokerId") ?? "") || null;
+    let company = String(formData.get("company") ?? "").trim() || null;
+    let manager = accountManagerId;
+    if (parentBrokerId) {
+      const ana = await prisma.user.findUnique({
+        where: { id: parentBrokerId },
+        select: { role: true, company: true, accountManagerId: true },
+      });
+      if (ana?.role !== "BROKER_OWNER") return { error: "Seçilen ana hesap bulunamadı." };
+      if (s.role === "AGENT" && ana.accountManagerId !== s.uid) {
+        return { error: "Bu acente sizin sorumluluğunuzda değil." };
+      }
+      company = company ?? ana.company;
+      manager = ana.accountManagerId ?? manager;
+    }
+    const r = await emlakciHesabiAc(
+      {
+        name, email, phone, company,
+        role: role === "BROKER_OWNER" ? "BROKER_OWNER" : "BROKER",
+        accountManagerId: manager,
+        introducedById: String(formData.get("introducedById") ?? "") || s.uid,
+        parentBrokerId,
+      },
+      s.uid
+    );
+    if (!r.ok) return { error: r.error };
+    revalidatePath("/panel/kullanicilar");
+    revalidatePath("/panel/emlakcilar");
+    return { ok: true, credentials: r.credentials };
   }
+
+  assertCan(s.role, "*");
+  if (!email || !name) return { error: "Ad ve e-posta gerekli." };
   if (await prisma.user.findUnique({ where: { email } })) {
     return { error: "Bu e-posta zaten kayıtlı." };
   }
 
+  const password = geciciSifre();
   await prisma.user.create({
     data: {
-      name, email,
-      phone: String(formData.get("phone") ?? "") || null,
-      company: String(formData.get("company") ?? "") || null,
-      accountManagerId:
-        role === "BROKER" ? String(formData.get("accountManagerId") ?? "") || null : null,
-      introducedById:
-        role === "BROKER"
-          ? String(formData.get("introducedById") ?? "") || s.uid
-          : null,
+      name, email, phone, role,
       passwordHash: await hashPassword(password),
-      role,
-      // Emlakçılar sunum linkini bu kodla üretir
-      shareCode: role === "BROKER" ? await nextShareCode(name) : null,
+      mustChangePassword: true,
     },
   });
 
   await logActivity(s.uid, "created", "user", null, `${name} eklendi`);
   revalidatePath("/panel/kullanicilar");
-  return { ok: true };
+  return {
+    ok: true,
+    credentials: { name, email, password, loginUrl: `${siteAdresi()}/panel/giris` },
+  };
 }
 
-/** Kullanıcının adı, rolü ve iletişim bilgilerini günceller. */
+/** Kullanıcının adı, rolü ve iletişim bilgilerini günceller. Şifre burada değişmez. */
 export async function updateUser(
   _prev: ActionState,
   formData: FormData
@@ -665,35 +864,78 @@ export async function updateUser(
   });
   if (clash) return { error: "Bu e-posta başka bir kullanıcıda kayıtlı." };
 
-  const password = String(formData.get("password") ?? "");
+  const broker = isBroker(role);
+  const parentBrokerId =
+    role === "BROKER" ? String(formData.get("parentBrokerId") ?? "") || null : null;
+  if (parentBrokerId === id) return { error: "Hesap kendi ana hesabı olamaz." };
+  if (parentBrokerId) {
+    const ana = await prisma.user.findUnique({ where: { id: parentBrokerId }, select: { role: true } });
+    if (ana?.role !== "BROKER_OWNER") return { error: "Seçilen ana hesap bulunamadı." };
+  }
+
   const data: Record<string, unknown> = {
     name,
     email,
     role,
     phone: String(formData.get("phone") ?? "") || null,
     company: String(formData.get("company") ?? "") || null,
-    accountManagerId:
-      role === "BROKER" ? String(formData.get("accountManagerId") ?? "") || null : null,
-    introducedById:
-      role === "BROKER" ? String(formData.get("introducedById") ?? "") || null : null,
+    accountManagerId: broker ? String(formData.get("accountManagerId") ?? "") || null : null,
+    introducedById: broker ? String(formData.get("introducedById") ?? "") || null : null,
+    parentBrokerId,
   };
 
-  // Şifre yalnızca doldurulduysa değişir
-  if (password) {
-    if (password.length < 6) return { error: "Şifre en az 6 karakter olmalı." };
-    const { hashPassword } = await import("@/lib/auth");
-    data.passwordHash = await hashPassword(password);
-  }
-
   // Emlakçıya paylaşım kodu üret
-  if (role === "BROKER" && !target.shareCode) {
+  if (broker && !target.shareCode) {
     data.shareCode = await nextShareCode(name);
   }
+  // Rol değişince açık oturum yeni yetkilerle yeniden açılmalı.
+  if (role !== target.role) data.sessionVersion = { increment: 1 };
 
   await prisma.user.update({ where: { id }, data });
+  // Ana hesap rolünden çıkan kullanıcının ekibi tekil emlakçıya döner.
+  if (target.role === "BROKER_OWNER" && role !== "BROKER_OWNER") {
+    await prisma.user.updateMany({ where: { parentBrokerId: id }, data: { parentBrokerId: null } });
+  }
   await logActivity(s.uid, "updated", "user", id, `${name} güncellendi`);
   revalidatePath("/panel/kullanicilar");
+  revalidatePath("/panel/emlakcilar");
   return { ok: true };
+}
+
+/**
+ * Direktörün "Şifre sıfırla" düğmesi. Yeni geçici şifre üretir, bir kez
+ * gösterir; kullanıcının açık oturumları kapanır ve ilk girişte şifre
+ * değiştirmesi istenir. Şifreler okunabilir biçimde hiçbir yerde saklanmaz.
+ */
+export async function resetUserPassword(userId: string): Promise<ActionState> {
+  const s = await requireSession();
+  if (!isDirector(s.role)) return { error: "Şifre sıfırlama yalnızca direktördedir." };
+
+  const target = await prisma.user.findUnique({ where: { id: userId } });
+  if (!target) return { error: "Kullanıcı bulunamadı." };
+
+  const password = geciciSifre();
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      passwordHash: await hashPassword(password),
+      mustChangePassword: true,
+      sessionVersion: { increment: 1 },
+    },
+  });
+  await logActivity(s.uid, "updated", "user", userId, `${target.name} için şifre sıfırlandı`);
+
+  const site = siteAdresi();
+  return {
+    ok: true,
+    credentials: {
+      name: target.name,
+      email: target.email,
+      password,
+      loginUrl: isBroker(target.role) ? `${site}/emlakci/giris` : `${site}/panel/giris`,
+      shareUrl: target.shareCode ? `${site}/projeler?ref=${target.shareCode}` : null,
+    },
+  };
 }
 
 /** Kullanıcıyı siler. Kayıtları (lead, satış) silinmez; ilişki boşa düşer. */
@@ -725,7 +967,11 @@ export async function toggleUserActive(userId: string) {
   if (userId === s.uid) return { error: "Kendi hesabınızı kapatamazsınız." };
   const u = await prisma.user.findUnique({ where: { id: userId } });
   if (!u) return { error: "Kullanıcı bulunamadı." };
-  await prisma.user.update({ where: { id: userId }, data: { active: !u.active } });
+  // Pasifleştirilen kullanıcının açık oturumu da kapanır.
+  await prisma.user.update({
+    where: { id: userId },
+    data: { active: !u.active, sessionVersion: { increment: 1 } },
+  });
   revalidatePath("/panel/kullanicilar");
   return { ok: true };
 }
@@ -745,8 +991,8 @@ export async function saveSetting(key: string, value: unknown) {
   return { ok: true };
 }
 
-/* Siteden gelen lead'i panelden yeniden kullanmak için yeniden dışa aktarım */
-export { upsertLead };
+/* upsertLead burada yeniden dışa aktarılmaz: "use server" dosyasından dışa
+   aktarılan her fonksiyon oturumsuz çağrılabilen bir uç noktaya dönüşür. */
 
 /* ----------------------------------------------------- Takip hatırlatması */
 
@@ -763,6 +1009,7 @@ export async function setFollowUp(
   const not = String(formData.get("followUpNote") ?? "").trim();
 
   if (!leadId) return { error: "Lead bulunamadı." };
+  await assertLeadErisimi(s, leadId);
 
   // Boş tarih hatırlatmayı kaldırır.
   if (!tarih) {
@@ -799,6 +1046,7 @@ export async function setFollowUp(
 export async function completeFollowUp(leadId: string) {
   const s = await requireSession();
   assertCan(s.role, "leads");
+  await assertLeadErisimi(s, leadId);
   await prisma.lead.update({
     where: { id: leadId },
     data: { followUpDoneAt: new Date() },

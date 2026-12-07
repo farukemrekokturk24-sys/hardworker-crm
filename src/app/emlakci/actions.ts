@@ -3,22 +3,37 @@
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { requireSession } from "@/lib/auth";
-import { nextLeadRef } from "@/lib/leads";
-import { normalizePhone, isValidPhone } from "@/lib/utils";
+import { requireSession, logActivity } from "@/lib/auth";
+import { kayitEkle } from "@/lib/leads";
+import { ekipIdleri, leadNo } from "@/lib/lead-gizlilik";
+import { isBroker } from "@/lib/permissions";
+import { isValidPhone } from "@/lib/utils";
+import { emlakciHesabiAc, type GirisBilgisi } from "@/lib/hesaplar";
 
-export type BrokerState = { ok?: boolean; error?: string };
+export type BrokerState = {
+  ok?: boolean;
+  error?: string;
+  /** Hata olmayan bilgi (ör. "Kayıt onaya düştü") */
+  message?: string;
+  credentials?: GirisBilgisi;
+};
 
 /** Oturumun emlakçı (ya da önizleyen yönetici) olduğunu doğrular. */
 async function requireBroker() {
   const s = await requireSession();
-  if (s.role !== "BROKER" && s.role !== "SUPER_ADMIN") {
+  if (!isBroker(s.role) && s.role !== "SUPER_ADMIN") {
     throw new Error("FORBIDDEN");
   }
   return s;
 }
 
-/** Emlakçının müşterisini kaydeder; lead doğrudan emlakçıya bağlanır. */
+/**
+ * Emlakçının müşterisini kaydeder; lead doğrudan emlakçıya bağlanır.
+ *
+ * Ad ya da telefon sistemde başka bir kayıtla eşleşirse kayıt ne reddedilir
+ * ne de doğrudan eklenir: direktör onayına düşer. Emlakçı yalnızca "Kayıt
+ * onaya düştü" mesajını görür; kaydın kime ait olduğu söylenmez.
+ */
 export async function addBrokerCustomer(
   _prev: BrokerState,
   formData: FormData
@@ -32,63 +47,33 @@ export async function addBrokerCustomer(
   if (name.length < 2) return { error: "Müşteri adını girin." };
   if (!isValidPhone(phone)) return { error: "Geçerli bir telefon numarası girin." };
 
-  const normalized = normalizePhone(phone);
-  const existing = await prisma.lead.findFirst({
-    where: { phone: normalized, deletedAt: null },
-    select: { id: true, refNo: true, name: true, referredById: true },
-  });
-
-  if (existing) {
-    if (existing.referredById && existing.referredById !== s.uid) {
-      return {
-        error: `Bu numara sistemde başka bir danışmana kayıtlı (${existing.refNo}).`,
-      };
-    }
-    await prisma.lead.update({
-      where: { id: existing.id },
-      data: {
-        referredById: s.uid,
-        projectId: projectId || undefined,
-        lastActivityAt: new Date(),
-      },
-    });
-    revalidatePath("/emlakci");
-    return { ok: true };
-  }
-
-  const lead = await prisma.lead.create({
-    data: {
-      refNo: await nextLeadRef(),
+  const sonuc = await kayitEkle(
+    {
       name,
-      phone: normalized,
-      email: String(formData.get("email") ?? "") || null,
-      country: String(formData.get("country") ?? "") || null,
+      phone,
+      email: String(formData.get("email") ?? "").trim() || null,
+      country: String(formData.get("country") ?? "").trim() || null,
       purpose: String(formData.get("purpose") ?? "") || null,
-      message: String(formData.get("note") ?? "") || null,
+      message: String(formData.get("note") ?? "").trim() || null,
       projectId: projectId || null,
       source: "REFERRAL",
-      status: "NEW",
       referredById: s.uid,
-      score: 55,
-      temp: "WARM",
     },
-  });
-
-  await prisma.$transaction([
-    prisma.leadStatusHistory.create({ data: { leadId: lead.id, toStatus: "NEW", userId: s.uid } }),
-    prisma.leadActivity.create({
-      data: {
-        leadId: lead.id,
-        userId: s.uid,
-        type: "SYSTEM",
-        title: "Emlakçı tarafından eklendi",
-        detail: `${s.name} kendi müşterisini kaydetti.`,
-      },
-    }),
-  ]);
+    { ...s, ekip: await ekipIdleri(s) }
+  );
 
   revalidatePath("/emlakci");
-  return { ok: true };
+  if (sonuc.durum === "ONAYDA") {
+    return {
+      ok: true,
+      message:
+        "Kayıt onaya düştü. Ofis kontrol edip onayladığında müşterileriniz arasında görünecek.",
+    };
+  }
+  if (sonuc.durum === "KENDI") {
+    return { error: `Bu müşteri zaten kayıtlarınızda (No. ${leadNo(sonuc.lead.no)}).` };
+  }
+  return { ok: true, message: `Müşteri kaydedildi (No. ${leadNo(sonuc.lead.no)}).` };
 }
 
 /** Proje için takip edilebilir sunum linki üretir. */
@@ -116,7 +101,7 @@ export async function deleteShareLink(id: string): Promise<BrokerState> {
   return { ok: true };
 }
 
-/** Emlakçının kendi müşterisine not düşmesi. */
+/** Emlakçının kendi (ana hesapsa ekibinin) müşterisine not düşmesi. */
 export async function addBrokerNote(
   _prev: BrokerState,
   formData: FormData
@@ -127,7 +112,7 @@ export async function addBrokerNote(
   if (!leadId || !body) return { error: "Not boş olamaz." };
 
   const lead = await prisma.lead.findFirst({
-    where: { id: leadId, referredById: s.uid },
+    where: { id: leadId, deletedAt: null, referredById: { in: await ekipIdleri(s) } },
     select: { id: true },
   });
   if (!lead) return { error: "Bu müşteri size ait değil." };
@@ -139,4 +124,41 @@ export async function addBrokerNote(
 
   revalidatePath("/emlakci");
   return { ok: true };
+}
+
+/**
+ * Acente ana hesabı kendi danışmanına kullanıcı açar. Alt kullanıcının
+ * kendi referans linki olur; alt kullanıcılar birbirlerinin müşterilerini
+ * görmez, ana hesap hepsini görür. Şifre geçicidir ve bir kez gösterilir.
+ */
+export async function addTeamMember(
+  _prev: BrokerState,
+  formData: FormData
+): Promise<BrokerState> {
+  const s = await requireSession();
+  if (s.role !== "BROKER_OWNER") return { error: "Bu işlem yalnızca acente ana hesabındadır." };
+
+  const ana = await prisma.user.findUnique({
+    where: { id: s.uid },
+    select: { company: true, accountManagerId: true, introducedById: true },
+  });
+
+  const r = await emlakciHesabiAc(
+    {
+      name: String(formData.get("name") ?? ""),
+      email: String(formData.get("email") ?? ""),
+      phone: String(formData.get("phone") ?? "").trim() || null,
+      company: ana?.company ?? null,
+      role: "BROKER",
+      accountManagerId: ana?.accountManagerId ?? null,
+      introducedById: ana?.introducedById ?? null,
+      parentBrokerId: s.uid,
+    },
+    s.uid
+  );
+  if (!r.ok) return { error: r.error };
+
+  await logActivity(s.uid, "created", "user", null, `${r.credentials.name} ekibe eklendi`);
+  revalidatePath("/emlakci");
+  return { ok: true, credentials: r.credentials };
 }

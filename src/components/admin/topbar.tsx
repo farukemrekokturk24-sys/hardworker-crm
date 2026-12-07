@@ -26,6 +26,7 @@ const KIRINTI: Record<string, string> = {
   raporlar: "Raporlar",
   emlakcilar: "Emlakçı Performansı",
   mesajlar: "İletişim Mesajları",
+  onaylar: "Onay Bekleyenler",
   kullanicilar: "Kullanıcılar",
   ayarlar: "Ayarlar",
   hesabim: "Hesabım",
@@ -80,7 +81,8 @@ export function Topbar({
   let yol = "/panel";
   for (const p of parcalar) {
     yol += `/${p}`;
-    const ad = KIRINTI[p];
+    // Satış danışmanı için "Emlakçı Performansı" menüsü "Acentelerim"dir.
+    const ad = p === "emlakcilar" && user.role === "AGENT" ? "Acentelerim" : KIRINTI[p];
     if (ad) kirintilar.push({ label: ad, href: yol });
   }
 

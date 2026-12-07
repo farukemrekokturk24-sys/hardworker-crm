@@ -82,6 +82,7 @@ export const ROLES = {
   MARKETING: "MARKETING",
   VIEWER: "VIEWER",
   BROKER: "BROKER",
+  BROKER_OWNER: "BROKER_OWNER",
 } as const;
 
 export const ROLE_LABELS: Record<string, string> = {
@@ -91,6 +92,7 @@ export const ROLE_LABELS: Record<string, string> = {
   MARKETING: "Pazarlama",
   VIEWER: "Görüntüleyici",
   BROKER: "Emlakçı (Dış Partner)",
+  BROKER_OWNER: "Emlakçı Ana Hesap",
 };
 
 // ---------------------------------------------------------------- Proje
@@ -157,7 +159,20 @@ export const LEAD_STATUSES = [
   { key: "RESERVED", label: "Rezervasyon", color: "#14B8A6" },
   { key: "WON", label: "Satış Kapandı", color: "#22C55E" },
   { key: "LOST", label: "Kaybedildi", color: "#EF4444" },
+  { key: "PASSIVE", label: "Pasif / Olumsuz", color: "#64748B" },
 ] as const;
+
+/**
+ * Kapanmış aşamalar — aktif süreç sayımlarına girmez.
+ * Kaybedildi = başka yerden aldı ya da vazgeçti.
+ * Pasif / Olumsuz = cevap vermedi ya da fiyatı yüksek buldu.
+ * İkisi de yeni proje kampanyaları için listede kalır.
+ */
+export const CLOSED_STATUSES = ["WON", "LOST", "PASSIVE"] as const;
+
+/** Bu aşamalara geçerken neden yazılır; Pasif / Olumsuz için zorunludur. */
+export const STATUS_REASON_REQUIRED = ["PASSIVE"] as const;
+export const STATUS_REASON_ASKED = ["PASSIVE", "LOST"] as const;
 
 export const LEAD_STATUS_LABELS: Record<string, string> = Object.fromEntries(
   LEAD_STATUSES.map((s) => [s.key, s.label])

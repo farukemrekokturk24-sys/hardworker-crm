@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import fs from "node:fs";
+import { randomInt } from "node:crypto";
 import path from "node:path";
 import {
   LUXERA_UNITS, DIAMOND_UNITS, GOLD_UNITS, PLATINIUM_UNITS, PREMIUM_UNITS,
@@ -163,6 +164,130 @@ async function ensureSunrisePremium() {
   console.log(`🏗  Sunrise Premium eklendi (${PREMIUM_UNITS.length} daire, ${imgs.length} görsel)`);
 }
 
+/** src/lib/leads.ts → adAnahtari ile aynı kural (çakışma kontrolü için) */
+function adAnahtari(name: string): string {
+  const tr: Record<string, string> = {
+    Ç: "c", Ğ: "g", İ: "i", I: "i", Ö: "o", Ş: "s", Ü: "u",
+    ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u",
+    Â: "a", Î: "i", Û: "u", â: "a", î: "i", û: "u",
+  };
+  return name
+    .replace(/[ÇĞİIÖŞÜçğıöşüÂÎÛâîû]/g, (c) => tr[c] ?? c)
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/ [0-9]{2}$/, "");
+}
+
+/* ----------------------------------------------------- Örnek Emlakçı (demo) */
+
+const DEMO_OWNER_EMAIL = "ornek@emlakci.demo";
+const DEMO_MEMBER_EMAIL = "ornek.danisman@emlakci.demo";
+
+/**
+ * Demo şifresi: DEMO_BROKER_PASSWORD ortam değişkeninden okunur; yoksa her
+ * kurulumda rastgele üretilir ve yalnızca seed çıktısına yazılır.
+ */
+function demoSifresi(): { sifre: string; uretildi: boolean } {
+  const env = process.env.DEMO_BROKER_PASSWORD?.trim();
+  if (env && env.length >= 8) return { sifre: env, uretildi: false };
+  const harfler = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  let sifre = "";
+  for (let i = 0; i < 12; i++) sifre += harfler[randomInt(harfler.length)];
+  return { sifre, uretildi: true };
+}
+
+/**
+ * "Örnek Emlakçı" — emlakçılara paneli göstermek için demo acente. Ana hesap
+ * + bir danışman alt kullanıcısı. Gerçek müşteri verisi yoktur; `musteriler`
+ * true ise açıkça uydurma ("Örnek Müşteri") kayıtlar eklenir. Yayındaki
+ * veritabanında ofis CRM'ini kirletmemek için müşteri eklenmez.
+ */
+async function ensureOrnekEmlakci(opts: { musteriler: boolean; sorumluId?: string | null }) {
+  if (await prisma.user.findUnique({ where: { email: DEMO_OWNER_EMAIL } })) return;
+
+  const { sifre, uretildi } = demoSifresi();
+  const hash = await bcrypt.hash(sifre, 10);
+  const kod = async (k: string) =>
+    (await prisma.user.findUnique({ where: { shareCode: k } })) ? null : k;
+
+  const ana = await prisma.user.create({
+    data: {
+      name: "Örnek Emlakçı",
+      email: DEMO_OWNER_EMAIL,
+      phone: "905000000000",
+      passwordHash: hash,
+      role: "BROKER_OWNER",
+      company: "Örnek Emlak Ofisi",
+      shareCode: await kod("ornek-emlak"),
+      accountManagerId: opts.sorumluId ?? null,
+    },
+  });
+  const danisman = await prisma.user.create({
+    data: {
+      name: "Örnek Danışman",
+      email: DEMO_MEMBER_EMAIL,
+      phone: "905000000009",
+      passwordHash: hash,
+      role: "BROKER",
+      company: "Örnek Emlak Ofisi",
+      shareCode: await kod("ornek-danisman"),
+      parentBrokerId: ana.id,
+      accountManagerId: opts.sorumluId ?? null,
+    },
+  });
+
+  const projeler = await prisma.project.findMany({
+    where: { published: true },
+    orderBy: { order: "asc" },
+    select: { id: true },
+    take: 2,
+  });
+  await prisma.shareLink.createMany({
+    data: [
+      { token: `ornek${randomInt(1e6)}`, userId: ana.id, projectId: projeler[0]?.id ?? null, label: "Örnek sunum", clicks: 12, dwellSeconds: 1460, lastOpenedAt: new Date(Date.now() - 2 * 86400000) },
+      { token: `ornek${randomInt(1e6)}`, userId: danisman.id, projectId: projeler[1]?.id ?? null, label: "Örnek sunum", clicks: 5, dwellSeconds: 610, lastOpenedAt: new Date(Date.now() - 5 * 86400000) },
+    ],
+  });
+
+  if (opts.musteriler) {
+    const ornek = [
+      { name: "Örnek Müşteri A", phone: "905000000101", status: "CONTACTED", by: ana.id, days: 3 },
+      { name: "Örnek Müşteri B", phone: "905000000102", status: "VIEWING", by: ana.id, days: 8 },
+      { name: "Örnek Müşteri C", phone: "905000000103", status: "NEW", by: danisman.id, days: 1 },
+    ];
+    for (const [i, m] of ornek.entries()) {
+      const created = new Date(Date.now() - m.days * 86400000);
+      await prisma.lead.create({
+        data: {
+          refNo: `HW-DEMO-${String(i + 1).padStart(4, "0")}`,
+          name: m.name,
+          nameKey: adAnahtari(m.name),
+          phone: m.phone,
+          country: "KKTC",
+          source: "REFERRAL",
+          status: m.status,
+          temp: "WARM",
+          projectId: projeler[i % Math.max(projeler.length, 1)]?.id ?? null,
+          referredById: m.by,
+          createdById: m.by,
+          score: 50,
+          createdAt: created,
+          lastActivityAt: created,
+          statusHistory: { create: { toStatus: "NEW", createdAt: created } },
+        },
+      });
+    }
+  }
+
+  console.log(`👤 Örnek Emlakçı demo hesabı eklendi: ${DEMO_OWNER_EMAIL} (+ ${DEMO_MEMBER_EMAIL})`);
+  console.log(
+    uretildi
+      ? `   Demo şifresi (rastgele üretildi, bir kez gösterilir): ${sifre}`
+      : "   Demo şifresi: DEMO_BROKER_PASSWORD ortam değişkenindeki değer"
+  );
+}
+
 async function ensureDemoBroker() {
   const email = "emlakci@partner.com";
   if (await prisma.user.findUnique({ where: { email } })) return;
@@ -194,12 +319,15 @@ async function main() {
       console.log("  Sıfırlamak için: FORCE_SEED=1 npm run db:seed");
       await ensureDemoBroker();
       await ensureSunrisePremium();
+      await ensureOrnekEmlakci({ musteriler: false });
       return;
     }
   }
 
   console.log("🧹 Mevcut veriler temizleniyor...");
   await prisma.$transaction([
+    prisma.notification.deleteMany(),
+    prisma.pendingLead.deleteMany(),
     prisma.installment.deleteMany(),
     prisma.deal.deleteMany(),
     prisma.appointment.deleteMany(),
@@ -220,6 +348,8 @@ async function main() {
     prisma.user.deleteMany(),
     prisma.setting.deleteMany(),
   ]);
+  // Lead numaraları ("Lead 001") sıfırdan başlasın.
+  await prisma.$executeRawUnsafe(`SELECT setval(pg_get_serial_sequence('"Lead"', 'no'), 1, false)`);
 
   // ------------------------------------------------------------- Kullanıcılar
   console.log("👤 Kullanıcılar...");
@@ -263,6 +393,8 @@ async function main() {
       shareCode: "emre-partner",
     },
   });
+  // Emlakçının sorumlu danışmanı — "Acentelerim" ekranında görünür.
+  // (agent1 aşağıda oluşturulduğu için ilişki sonradan kurulur.)
 
   const agent2 = await prisma.user.create({
     data: {
@@ -273,6 +405,8 @@ async function main() {
       role: "AGENT",
     },
   });
+
+  await prisma.user.update({ where: { id: broker.id }, data: { accountManagerId: agent1.id } });
 
   // ------------------------------------------------------------------ Projeler
   console.log("🏗  Projeler ve envanter...");
@@ -505,6 +639,7 @@ async function main() {
       data: {
         refNo: `HW-2026-${String(i + 1).padStart(4, "0")}`,
         name: s.name,
+        nameKey: adAnahtari(s.name),
         phone: s.phone,
         email: s.email ?? null,
         country: s.country,
@@ -517,6 +652,7 @@ async function main() {
         budgetMax: s.budgetMax,
         assignedToId: s.assigned,
         referredById: (s as { referredBy?: string }).referredBy ?? null,
+        createdById: (s as { referredBy?: string }).referredBy ?? null,
         score: s.temp === "HOT" ? 80 : s.temp === "WARM" ? 50 : 20,
         createdAt: created,
         lastActivityAt: new Date(Date.now() - Math.floor(s.days / 2) * 86400000),
@@ -698,6 +834,8 @@ async function main() {
     ],
   });
 
+  await ensureOrnekEmlakci({ musteriler: true, sorumluId: agent1.id });
+
   const counts = {
     projeler: await prisma.project.count(),
     daireler: await prisma.unit.count(),
@@ -709,7 +847,7 @@ async function main() {
   console.log("\n   Panel girişi → http://localhost:3000/panel/giris");
   console.log("   E-posta: admin@hardworkercyprus.com");
   console.log("   Şifre:   hardworker2026");
-  console.log("\n   Emlakçı paneli → http://localhost:3000/emlakci");
+  console.log("\n   Emlakçı girişi → http://localhost:3000/emlakci/giris");
   console.log("   E-posta: emlakci@partner.com");
   console.log("   Şifre:   hardworker2026\n");
 }

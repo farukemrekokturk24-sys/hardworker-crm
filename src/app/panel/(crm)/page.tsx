@@ -17,7 +17,7 @@ import { formatPrice, formatDateTime, timeAgo, prettyPhone, avatarTone, cn } fro
 
 export default async function DashboardPage() {
   const user = await requireSession();
-  const d = await getDashboardData(user.uid, user.role);
+  const d = await getDashboardData(user);
 
   const firstName = user.name.split(" ")[0];
   const hour = new Date().getHours();
@@ -87,7 +87,7 @@ export default async function DashboardPage() {
         <MetricCard
           label="Dönüşüm"
           value={`%${d.conversion}`}
-          sub={`${d.wonLeads} kazanıldı · ${d.lostLeads} kaybedildi`}
+          sub={`${d.wonLeads} kazanıldı · ${d.lostLeads} kayıp/pasif`}
         />
       </div>
 
@@ -198,7 +198,7 @@ export default async function DashboardPage() {
                       <p className="truncate text-[0.8125rem] font-medium text-ink">
                         {l.name}
                         <span className="ml-2 whitespace-nowrap text-xs font-normal tabular-nums text-muted">
-                          {prettyPhone(l.phone)}
+                          {l.gizli ? "Emlakçı müşterisi" : prettyPhone(l.phone)}
                         </span>
                       </p>
                       <p className="mt-0.5 truncate text-xs text-muted">
@@ -253,13 +253,15 @@ export default async function DashboardPage() {
                           {formatDateTime(a.startsAt)}
                         </p>
                       </div>
-                      <a
-                        href={`tel:${a.lead.phone}`}
-                        aria-label={`${a.lead.name} numarasını ara`}
-                        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-                      >
-                        <Phone size={14} />
-                      </a>
+                      {!a.lead.gizli && (
+                        <a
+                          href={`tel:${a.lead.phone}`}
+                          aria-label={`${a.lead.name} numarasını ara`}
+                          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                        >
+                          <Phone size={14} />
+                        </a>
+                      )}
                     </div>
                   </li>
                 ))}

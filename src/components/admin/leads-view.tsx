@@ -15,10 +15,18 @@ import {
 } from "@/lib/constants";
 import { prettyPhone, timeAgo, formatPrice, avatarTone, cn } from "@/lib/utils";
 import { LeadKanban } from "./leads-kanban";
+import { StatusReasonDialog } from "./status-reason";
+import { STATUS_REASON_ASKED } from "@/lib/constants";
 
 export type LeadRow = {
   id: string;
   refNo: string;
+  /** Kısa lead numarası — "Lead 013" */
+  no: number;
+  /** Emlakçı müşterisi: kimlik sunucuda maskelendi (ad = "Lead 013", telefon boş) */
+  gizli: boolean;
+  /** Getiren acente */
+  brokerName: string | null;
   name: string;
   phone: string;
   email: string | null;
@@ -73,7 +81,8 @@ export function LeadsView({
       if (assigned === "NONE" && l.assignedToId) return false;
       if (assigned !== "ALL" && assigned !== "NONE" && l.assignedToId !== assigned) return false;
       if (q) {
-        const hay = `${l.name} ${l.phone} ${l.email ?? ""} ${l.refNo} ${l.projectName ?? ""}`.toLowerCase();
+        const no = String(l.no).padStart(3, "0");
+        const hay = `${l.name} ${l.phone} ${l.email ?? ""} ${l.refNo} ${no} ${l.projectName ?? ""} ${l.brokerName ?? ""}`.toLowerCase();
         if (!hay.includes(q.toLowerCase())) return false;
       }
       return true;
@@ -272,12 +281,18 @@ function LeadList({
                             <Flame size={12} className="shrink-0 text-[var(--danger)]" />
                           )}
                         </Link>
-                        <a
-                          href={`tel:${l.phone}`}
-                          className="block whitespace-nowrap text-xs tabular-nums text-muted transition-colors hover:text-ink"
-                        >
-                          {prettyPhone(l.phone)}
-                        </a>
+                        {l.gizli ? (
+                          <span className="block whitespace-nowrap text-xs text-muted">
+                            Emlakçı müşterisi{l.brokerName ? ` · ${l.brokerName}` : ""}
+                          </span>
+                        ) : (
+                          <a
+                            href={`tel:${l.phone}`}
+                            className="block whitespace-nowrap text-xs tabular-nums text-muted transition-colors hover:text-ink"
+                          >
+                            {prettyPhone(l.phone)}
+                          </a>
+                        )}
                       </div>
                     </div>
                   </td>
@@ -345,17 +360,21 @@ function LeadList({
                   {l.temp === "HOT" && <Flame size={12} className="shrink-0 text-[var(--danger)]" />}
                 </Link>
                 <p className="mt-0.5 truncate text-xs text-muted">
-                  {prettyPhone(l.phone)}
+                  {l.gizli
+                    ? `Emlakçı müşterisi${l.brokerName ? ` · ${l.brokerName}` : ""}`
+                    : prettyPhone(l.phone)}
                   {l.projectName && ` · ${l.projectName}`}
                 </p>
               </div>
-              <a
-                href={`tel:${l.phone}`}
-                aria-label={`${l.name} numarasını ara`}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border text-ink-soft"
-              >
-                <Phone size={15} />
-              </a>
+              {!l.gizli && (
+                <a
+                  href={`tel:${l.phone}`}
+                  aria-label={`${l.name} numarasını ara`}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border text-ink-soft"
+                >
+                  <Phone size={15} />
+                </a>
+              )}
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
@@ -384,8 +403,24 @@ function LeadList({
 function StatusSelect({ leadId, value }: { leadId: string; value: string }) {
   const [pending, start] = useTransition();
   const [v, setV] = useState(value);
+  // Pasif / Olumsuz ve Kaybedildi için önce neden sorulur.
+  const [soru, setSoru] = useState<string | null>(null);
 
   return (
+    <>
+    {soru && (
+      <StatusReasonDialog
+        status={soru}
+        onCancel={() => setSoru(null)}
+        onConfirm={async (note) => {
+          const r = await updateLeadStatus(leadId, soru, note);
+          if (r?.error) return r.error;
+          setV(soru);
+          setSoru(null);
+          return null;
+        }}
+      />
+    )}
     <div className="relative inline-flex items-center">
       <span
         className="pointer-events-none absolute left-2 h-1.5 w-1.5 rounded-full"
@@ -397,6 +432,10 @@ function StatusSelect({ leadId, value }: { leadId: string; value: string }) {
         aria-label="Aşama"
         onChange={(e) => {
           const next = e.target.value;
+          if ((STATUS_REASON_ASKED as readonly string[]).includes(next)) {
+            setSoru(next);
+            return;
+          }
           setV(next);
           start(() => { updateLeadStatus(leadId, next); });
         }}
@@ -408,6 +447,7 @@ function StatusSelect({ leadId, value }: { leadId: string; value: string }) {
       </select>
       <ChevronDown size={10} className="pointer-events-none absolute right-1.5 text-muted" />
     </div>
+    </>
   );
 }
 

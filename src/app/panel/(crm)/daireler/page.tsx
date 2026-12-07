@@ -3,6 +3,7 @@ import { UnitsManager } from "@/components/admin/units-manager";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
 import { can } from "@/lib/permissions";
+import { GIZLILIK_ALANLARI, maskeliAd } from "@/lib/lead-gizlilik";
 
 export const metadata = { title: "Daire Envanteri" };
 
@@ -18,7 +19,7 @@ export default async function UnitsPage() {
           where: { status: { not: "CANCELLED" } },
           select: {
             id: true, refNo: true, status: true, reservedAt: true,
-            lead: { select: { id: true, name: true } },
+            lead: { select: { id: true, name: true, ...GIZLILIK_ALANLARI } },
             agent: { select: { id: true, name: true } },
           },
           orderBy: { createdAt: "desc" },
@@ -68,7 +69,7 @@ export default async function UnitsPage() {
           dealRef: u.deals[0]?.refNo ?? null,
           dealStatus: u.deals[0]?.status ?? null,
           dealLeadId: u.deals[0]?.lead.id ?? null,
-          dealLeadName: u.deals[0]?.lead.name ?? null,
+          dealLeadName: u.deals[0] ? maskeliAd(u.deals[0].lead, user) : null,
           agentName: u.deals[0]?.agent?.name ?? null,
           reservedAt: u.deals[0]?.reservedAt?.toISOString() ?? null,
         }))}

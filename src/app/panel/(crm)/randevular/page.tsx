@@ -4,6 +4,7 @@ import { Card, CardHeader, Badge, EmptyState, Avatar } from "@/components/ui/pri
 import { AppointmentStatusControl } from "@/components/admin/appointment-controls";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
+import { GIZLILIK_ALANLARI, maskele } from "@/lib/lead-gizlilik";
 import { APPOINTMENT_TYPE_LABELS, APPOINTMENT_STATUS_LABELS } from "@/lib/constants";
 import { formatDateTime, prettyPhone, avatarTone, cn } from "@/lib/utils";
 
@@ -20,16 +21,23 @@ const STATUS_TONE: Record<string, string> = {
 export default async function AppointmentsPage() {
   const user = await requireSession();
 
-  const appointments = await prisma.appointment.findMany({
+  const kayitlar = await prisma.appointment.findMany({
     where: user.role === "AGENT" ? { userId: user.uid } : {},
     include: {
-      lead: { select: { id: true, name: true, phone: true } },
+      lead: { select: { id: true, name: true, phone: true, ...GIZLILIK_ALANLARI } },
       project: { select: { name: true } },
       unit: { select: { unitNo: true, type: true } },
       user: { select: { name: true } },
     },
     orderBy: { startsAt: "asc" },
   });
+  // Emlakçı müşterisinin adı ve telefonu izleyiciye göre maskelenir.
+  const appointments = kayitlar.map((a) => ({ ...a, lead: maskele(a.lead, user) }));
+
+  // Aktif = planlandı/onaylandı. Tamamlanan, gelmeyen ve iptal edilenler
+  // aktif listeden düşer; lead'in zaman çizelgesinde kalır.
+  const aktif = (a: (typeof appointments)[number]) =>
+    a.status === "SCHEDULED" || a.status === "CONFIRMED";
 
   const now = new Date();
   const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
@@ -39,18 +47,25 @@ export default async function AppointmentsPage() {
     {
       key: "today",
       title: "Bugün",
-      items: appointments.filter((a) => a.startsAt >= todayStart && a.startsAt < todayEnd),
+      items: appointments.filter(
+        (a) => aktif(a) && a.startsAt >= todayStart && a.startsAt < todayEnd
+      ),
     },
     {
       key: "upcoming",
       title: "Yaklaşan",
-      items: appointments.filter((a) => a.startsAt >= todayEnd),
+      items: appointments.filter((a) => aktif(a) && a.startsAt >= todayEnd),
+    },
+    {
+      key: "overdue",
+      title: "Sonucu girilmemiş",
+      items: appointments.filter((a) => aktif(a) && a.startsAt < todayStart),
     },
     {
       key: "past",
-      title: "Geçmiş",
+      title: "Tamamlanan ve kapanan",
       items: appointments
-        .filter((a) => a.startsAt < todayStart)
+        .filter((a) => !aktif(a))
         .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime()),
     },
   ];
@@ -129,13 +144,15 @@ export default async function AppointmentsPage() {
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
-                            <a
-                              href={`tel:${a.lead.phone}`}
-                              title={prettyPhone(a.lead.phone)}
-                              className="grid h-9 w-9 place-items-center rounded-lg border border-border text-ink-soft transition-colors hover:bg-surface-2"
-                            >
-                              <Phone size={15} />
-                            </a>
+                            {!a.lead.gizli && (
+                              <a
+                                href={`tel:${a.lead.phone}`}
+                                title={prettyPhone(a.lead.phone)}
+                                className="grid h-9 w-9 place-items-center rounded-lg border border-border text-ink-soft transition-colors hover:bg-surface-2"
+                              >
+                                <Phone size={15} />
+                              </a>
+                            )}
                             <AppointmentStatusControl id={a.id} value={a.status} />
                           </div>
                         </div>

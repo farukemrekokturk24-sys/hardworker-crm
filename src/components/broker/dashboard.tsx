@@ -5,22 +5,28 @@ import Image from "next/image";
 import {
   Plus, Loader2, Copy, Check, Link2, Users, Trash2, Search,
   Phone, Building2, X, ExternalLink, MessageSquare, Clock3,
+  UserPlus, LogIn, Hourglass, UsersRound,
 } from "lucide-react";
+import { CredentialsCard } from "@/components/admin/credentials-card";
 import { Card, CardHeader, Badge, EmptyState, Avatar, Field, inputClass, selectClass, textareaClass } from "@/components/ui/primitives";
 import { SoldOutBadge, LastUnitsBadge } from "@/components/site/sold-out";
 import { Button } from "@/components/ui/button";
 import { WhatsappIcon } from "@/components/brand/social-icons";
 import {
-  addBrokerCustomer, createShareLink, deleteShareLink, addBrokerNote,
+  addBrokerCustomer, createShareLink, deleteShareLink, addBrokerNote, addTeamMember,
   type BrokerState,
 } from "@/app/emlakci/actions";
 import {
   LEAD_STATUS_LABELS, LEAD_STATUS_COLORS, LEAD_TEMP_LABELS, LEAD_TEMP_TONE,
   DEAL_STATUS_LABELS, PURPOSE_LABELS,
 } from "@/lib/constants";
-import { prettyPhone, timeAgo, avatarTone, cn, sureKisa } from "@/lib/utils";
+import { prettyPhone, timeAgo, avatarTone, cn, sureKisa, formatDateTime } from "@/lib/utils";
 
 type Lead = {
+  /** Sabit lead numarası — ofis aynı numarayı görür */
+  no: number;
+  /** Ana hesap için: müşteriyi getiren ekip üyesi */
+  addedBy: string | null;
   id: string; refNo: string; name: string; phone: string; email: string | null;
   status: string; temp: string; createdAt: string; lastActivityAt: string;
   projectName: string | null; lastNote: string | null;
@@ -37,32 +43,57 @@ type ShareLink = {
   clicks: number; dwellSeconds: number; createdAt: string;
 };
 
+type Pending = {
+  id: string; name: string; phone: string; status: string;
+  projectName: string | null; addedBy: string | null; createdAt: string;
+};
+type TeamMember = {
+  id: string; name: string; email: string; phone: string | null; active: boolean;
+  lastLogin: string | null; waitingFirstLogin: boolean; shareUrl: string | null;
+  linkCount: number; clicks: number; dwellSeconds: number; leadCount: number;
+};
+
 const TABS = [
   { key: "projects", label: "Projeler ve Sunum Linkleri", icon: Building2 },
   { key: "customers", label: "Müşterilerim", icon: Users },
+  { key: "team", label: "Ekibim", icon: UsersRound },
 ] as const;
+
+/** Sabit lead numarası — ofisle konuşurken kullanılır ("13 numaralı müşteri"). */
+const no3 = (n: number) => String(n).padStart(3, "0");
 
 export function BrokerDashboard({
   siteUrl,
+  loginUrl,
   shareCode,
+  isOwner,
   leads,
+  pending,
+  team,
   projects,
   links,
 }: {
   siteUrl: string;
+  /** Emlakçının kendi panel giriş linki — müşteriye gönderilmez */
+  loginUrl: string;
   shareCode: string | null;
+  isOwner: boolean;
   leads: Lead[];
+  pending: Pending[];
+  team: TeamMember[] | null;
   projects: Project[];
   links: ShareLink[];
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("projects");
   const [adding, setAdding] = useState(false);
+  const sekmeler = TABS.filter((t) => t.key !== "team" || isOwner);
+  const bekleyen = pending.filter((p) => p.status === "PENDING").length;
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="flex rounded-xl border border-border bg-surface p-1 overflow-x-auto no-scrollbar">
-          {TABS.map((t) => (
+          {sekmeler.map((t) => (
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
@@ -73,7 +104,7 @@ export function BrokerDashboard({
             >
               <t.icon size={15} />
               {t.label}
-              {t.key === "customers" && leads.length > 0 && (
+              {t.key === "customers" && leads.length + bekleyen > 0 && (
                 <span
                   className={cn(
                     "num text-[0.625rem] font-bold px-1.5 rounded-full",
@@ -81,6 +112,7 @@ export function BrokerDashboard({
                   )}
                 >
                   {leads.length}
+                  {bekleyen > 0 && ` · ${bekleyen} onayda`}
                 </span>
               )}
             </button>
@@ -98,9 +130,13 @@ export function BrokerDashboard({
           links={links}
           siteUrl={siteUrl}
           shareCode={shareCode}
+          loginUrl={loginUrl}
         />
       )}
-      {tab === "customers" && <CustomersTab leads={leads} />}
+      {tab === "customers" && (
+        <CustomersTab leads={leads} pending={pending} isOwner={isOwner} />
+      )}
+      {tab === "team" && isOwner && <TeamTab team={team ?? []} />}
 
       {adding && (
         <AddCustomerModal projects={projects} onClose={() => setAdding(false)} />
@@ -116,28 +152,47 @@ function ProjectsTab({
   links,
   siteUrl,
   shareCode,
+  loginUrl,
 }: {
   projects: Project[];
   links: ShareLink[];
   siteUrl: string;
   shareCode: string | null;
+  loginUrl: string;
 }) {
   return (
     <div className="space-y-5">
-      {shareCode && (
-        <Card className="p-5 border-brand/25 bg-brand-50/40">
+      {/* İki link birbirine karışmasın: müşteriye giden sunum linki ile
+          emlakçının kendi panel giriş linki ayrı ve açıkça adlandırılır. */}
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        {shareCode && (
+          <Card className="p-5 border-brand/25 bg-brand-50/40">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-ink">Sunum linkiniz — müşteriye gönderin</p>
+                <p className="text-sm text-ink-soft mt-0.5 leading-relaxed">
+                  Tüm projeleri gösterir. Bu linkten gelen her müşteri otomatik
+                  olarak size bağlanır.
+                </p>
+              </div>
+              <CopyField url={`${siteUrl}/projeler?ref=${shareCode}`} label="Sunum linkini kopyala" />
+            </div>
+          </Card>
+        )}
+        <Card className="p-5">
           <div className="flex flex-col sm:flex-row sm:items-center gap-4">
             <div className="min-w-0 flex-1">
-              <p className="font-bold text-ink">Genel sunum linkiniz</p>
-              <p className="text-sm text-ink-soft mt-0.5 leading-relaxed">
-                Tüm projeleri gösterir. Bu linkten gelen her müşteri otomatik
-                olarak size bağlanır.
+              <p className="font-bold text-ink flex items-center gap-2">
+                <LogIn size={15} className="text-muted" /> Panel giriş linkiniz
+              </p>
+              <p className="text-sm text-muted mt-0.5 leading-relaxed">
+                Yalnızca sizin içindir; müşteriye göndermeyin.
               </p>
             </div>
-            <CopyField url={`${siteUrl}/projeler?ref=${shareCode}`} />
+            <CopyField url={loginUrl} compact />
           </div>
         </Card>
-      )}
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {projects.map((p) => (
@@ -353,7 +408,15 @@ function DeleteLink({ id }: { id: string }) {
 
 /* --------------------------------------------------- Müşteriler sekmesi */
 
-function CustomersTab({ leads }: { leads: Lead[] }) {
+function CustomersTab({
+  leads,
+  pending,
+  isOwner,
+}: {
+  leads: Lead[];
+  pending: Pending[];
+  isOwner: boolean;
+}) {
   const [q, setQ] = useState("");
   const [noteFor, setNoteFor] = useState<Lead | null>(null);
 
@@ -361,14 +424,20 @@ function CustomersTab({ leads }: { leads: Lead[] }) {
     () =>
       leads.filter((l) =>
         q
-          ? `${l.name} ${l.phone} ${l.projectName ?? ""}`.toLowerCase().includes(q.toLowerCase())
+          ? `${l.name} ${l.phone} ${l.projectName ?? ""} ${no3(l.no)} ${l.addedBy ?? ""}`
+              .toLowerCase()
+              .includes(q.toLowerCase())
           : true
       ),
     [leads, q]
   );
 
+  const onayListesi = pending.length > 0 && <PendingList pending={pending} isOwner={isOwner} />;
+
   if (leads.length === 0) {
     return (
+      <div className="space-y-4">
+      {onayListesi}
       <Card>
         <EmptyState
           icon={<Users size={22} />}
@@ -376,11 +445,13 @@ function CustomersTab({ leads }: { leads: Lead[] }) {
           description="“Müşteri Ekle” ile kaydedin ya da sunum linkinizi paylaşın; linkten gelenler otomatik size bağlanır."
         />
       </Card>
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
+      {onayListesi}
       <div className="relative max-w-sm">
         <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
         <input
@@ -397,8 +468,18 @@ function CustomersTab({ leads }: { leads: Lead[] }) {
             <div className="flex flex-wrap items-start gap-3">
               <Avatar name={l.name} tone={avatarTone(l.id)} />
               <div className="min-w-0 flex-1">
-                <p className="font-semibold text-ink">{l.name}</p>
+                <p className="font-semibold text-ink">
+                  {l.name}
+                  <span className="ml-2 text-xs font-medium text-muted num" title="Ofisle konuşurken bu numarayı kullanın">
+                    No. {no3(l.no)}
+                  </span>
+                </p>
                 <p className="text-xs text-muted num mt-0.5">{prettyPhone(l.phone)}</p>
+                {l.addedBy && (
+                  <p className="text-xs text-muted mt-0.5">
+                    Getiren: <strong className="text-ink-soft">{l.addedBy}</strong>
+                  </p>
+                )}
                 {l.projectName && (
                   <p className="text-xs text-muted mt-1">
                     İlgilendiği proje: <strong className="text-ink-soft">{l.projectName}</strong>
@@ -518,11 +599,21 @@ function AddCustomerModal({
     {}
   );
 
-  useEffect(() => {
-    if (!state.ok) return;
-    const t = setTimeout(onClose, 250);
-    return () => clearTimeout(t);
-  }, [state.ok, onClose]);
+  // Kayıt sonucu (eklendi / onaya düştü) gösterilir; kullanıcı "Tamam" der.
+  if (state.ok && state.message) {
+    return (
+      <Modal title="Müşteri ekle" onClose={onClose}>
+        <div className="space-y-4">
+          <p role="status" className="rounded-xl bg-surface-2 px-4 py-3 text-sm leading-relaxed text-ink">
+            {state.message}
+          </p>
+          <div className="flex justify-end">
+            <Button type="button" onClick={onClose}>Tamam</Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal title="Müşteri ekle" onClose={onClose}>
@@ -612,5 +703,174 @@ function Modal({
         <div className="p-5">{children}</div>
       </div>
     </div>
+  );
+}
+
+/* ------------------------------------------------ Onay bekleyen kayıtlar */
+
+const ONAY_DURUM: Record<string, { label: string; tone: string }> = {
+  PENDING: { label: "Onay bekliyor", tone: "bg-amber-50 text-amber-800 ring-amber-200" },
+  APPROVED: { label: "Onaylandı", tone: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  REJECTED: { label: "Onaylanmadı", tone: "bg-slate-100 text-slate-600 ring-slate-200" },
+};
+
+/**
+ * Sistemde eşleşen bir kayıt olduğu için onaya düşen müşteriler. Emlakçı
+ * yalnızca durumu görür; eşleşen kaydın kime ait olduğu gösterilmez.
+ */
+function PendingList({ pending, isOwner }: { pending: Pending[]; isOwner: boolean }) {
+  return (
+    <Card className="overflow-hidden">
+      <CardHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Hourglass size={16} className="text-amber-600" /> Onaya düşen kayıtlar
+          </span>
+        }
+        subtitle="Bu müşteriler sistemdeki bir kayıtla eşleşti; ofis kontrol ediyor."
+      />
+      <ul className="divide-y divide-border">
+        {pending.map((p) => {
+          const d = ONAY_DURUM[p.status] ?? ONAY_DURUM.PENDING;
+          return (
+            <li key={p.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-ink truncate">{p.name}</p>
+                <p className="text-xs text-muted num">
+                  {prettyPhone(p.phone)}
+                  {p.projectName && ` · ${p.projectName}`}
+                  {isOwner && p.addedBy && ` · ${p.addedBy}`}
+                  {` · ${timeAgo(p.createdAt)}`}
+                </p>
+              </div>
+              <Badge tone={d.tone}>{d.label}</Badge>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------ Ekibim */
+
+/**
+ * Acente ana hesabının ekibi: her danışmanın kendi referans linki vardır,
+ * ana hesap kimin ne kadar sunum yaptığını görür. Alt kullanıcılar
+ * birbirlerinin müşterilerini görmez.
+ */
+function TeamTab({ team }: { team: TeamMember[] }) {
+  const [adding, setAdding] = useState(false);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <p className="text-sm text-muted flex-1">
+          Danışmanlarınız kendi panellerine girer ve kendi sunum linklerini
+          paylaşır. Siz ekibin tüm müşterilerini görürsünüz; danışmanlar
+          birbirlerininkini görmez.
+        </p>
+        <Button onClick={() => setAdding((v) => !v)} variant={adding ? "ghost" : "primary"}>
+          {adding ? <X size={16} /> : <UserPlus size={16} />}
+          {adding ? "Kapat" : "Danışman ekle"}
+        </Button>
+      </div>
+
+      {adding && <AddMemberForm />}
+
+      {team.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<UsersRound size={22} />}
+            title="Henüz ekibinizde kimse yok"
+            description="“Danışman ekle” ile ofisinizdeki danışmanlara hesap açın."
+          />
+        </Card>
+      ) : (
+        <Card className="overflow-hidden">
+          <div className="crm-scroll-x thin-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th className="pl-5">Danışman</th>
+                  <th>Sunum linki</th>
+                  <th className="text-right">Link</th>
+                  <th className="text-right">Açılma</th>
+                  <th className="text-right">Okuma</th>
+                  <th className="text-right">Müşteri</th>
+                  <th className="pr-5">Son giriş</th>
+                </tr>
+              </thead>
+              <tbody>
+                {team.map((t) => (
+                  <tr key={t.id} className={t.active ? undefined : "opacity-60"}>
+                    <td className="pl-5">
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={t.name} size="sm" tone={avatarTone(t.id)} />
+                        <div className="min-w-0">
+                          <p className="font-medium text-ink truncate">{t.name}</p>
+                          <p className="text-xs text-muted truncate">{t.email}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td>{t.shareUrl ? <CopyField url={t.shareUrl} compact /> : "—"}</td>
+                    <td className="text-right num">{t.linkCount}</td>
+                    <td className="text-right num font-semibold text-ink">{t.clicks}</td>
+                    <td className="text-right text-[0.8125rem] text-ink-soft">{sureKisa(t.dwellSeconds)}</td>
+                    <td className="text-right num">{t.leadCount}</td>
+                    <td className="pr-5 text-[0.75rem] text-muted whitespace-nowrap">
+                      {!t.active
+                        ? "Pasif"
+                        : t.waitingFirstLogin
+                          ? "İlk girişi bekleniyor"
+                          : t.lastLogin
+                            ? formatDateTime(t.lastLogin)
+                            : "Hiç"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function AddMemberForm() {
+  const [state, action, pending] = useActionState<BrokerState, FormData>(addTeamMember, {});
+
+  if (state.ok && state.credentials) {
+    return <CredentialsCard credentials={state.credentials} />;
+  }
+
+  return (
+    <Card className="p-5">
+      <form action={action} className="space-y-4">
+        <div className="grid sm:grid-cols-3 gap-4">
+          <Field label="Ad Soyad" required>
+            <input name="name" required className={inputClass} />
+          </Field>
+          <Field label="E-posta" required hint="Giriş için kullanılır.">
+            <input name="email" type="email" required className={inputClass} />
+          </Field>
+          <Field label="Telefon">
+            <input name="phone" type="tel" className={inputClass} />
+          </Field>
+        </div>
+        {state.error && (
+          <p className="text-sm text-rose-600 bg-rose-50 rounded-xl px-3.5 py-2.5 font-medium">
+            {state.error}
+          </p>
+        )}
+        <div className="flex justify-end">
+          <Button type="submit" disabled={pending}>
+            {pending ? <Loader2 size={16} className="animate-spin" /> : <UserPlus size={16} />}
+            Hesabı aç
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }

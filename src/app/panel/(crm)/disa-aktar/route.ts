@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { can, BROKER_ROLES } from "@/lib/permissions";
+import { leadKapsami, maskele } from "@/lib/lead-gizlilik";
 import { LEAD_STATUS_LABELS, LEAD_SOURCE_LABELS } from "@/lib/constants";
 import { prettyPhone } from "@/lib/utils";
 
@@ -31,7 +32,9 @@ function tarih(d: Date | null | undefined): string {
 
 export async function GET(req: NextRequest) {
   const s = await getSession();
-  if (!s) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+  if (!s || s.mustChangePassword) {
+    return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+  }
 
   const tur = req.nextUrl.searchParams.get("tur") ?? "leadler";
 
@@ -41,10 +44,17 @@ export async function GET(req: NextRequest) {
     }
 
     const brokerlar = await prisma.user.findMany({
-      where: { role: "BROKER" },
+      where: {
+        role: { in: [...BROKER_ROLES] },
+        // Danışman yalnızca sorumlusu olduğu acenteleri indirir.
+        ...(s.role === "AGENT"
+          ? { OR: [{ accountManagerId: s.uid }, { parentBroker: { accountManagerId: s.uid } }] }
+          : {}),
+      },
       include: {
         accountManager: { select: { name: true } },
         introducedBy: { select: { name: true } },
+        parentBroker: { select: { name: true, company: true } },
         shareLinks: { select: { clicks: true, dwellSeconds: true } },
         _count: { select: { referredLeads: true } },
       },
@@ -57,6 +67,7 @@ export async function GET(req: NextRequest) {
       return [
         b.name,
         b.company ?? "",
+        b.role === "BROKER_OWNER" ? "Ana hesap" : b.parentBroker ? `Alt kullanıcı (${b.parentBroker.company || b.parentBroker.name})` : "Tekil",
         b.email,
         b.phone ? prettyPhone(b.phone) : "",
         b.introducedBy?.name ?? "",
@@ -71,7 +82,7 @@ export async function GET(req: NextRequest) {
     });
 
     const csv = csvYap(
-      ["Acente", "Firma", "E-posta", "Telefon", "Getiren", "Sorumlu danışman",
+      ["Acente", "Firma", "Hesap türü", "E-posta", "Telefon", "Getiren", "Sorumlu danışman",
        "Link sayısı", "Açılma", "Toplam kalış (dk)", "Getirdiği lead", "Durum", "Son giriş"],
       satirlar
     );
@@ -83,14 +94,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   }
 
-  // Satış danışmanı yalnızca kendi lead'lerini indirir.
-  const yalnizKendi = s.role === "AGENT";
-
+  // Satış danışmanı yalnızca kapsamındaki lead'leri indirir; emlakçı
+  // müşterilerinin kimliği dosyaya da maskeli yazılır.
   const leadler = await prisma.lead.findMany({
-    where: {
-      deletedAt: null,
-      ...(yalnizKendi ? { assignedToId: s.uid } : {}),
-    },
+    where: { deletedAt: null, ...leadKapsami(s) },
     include: {
       project: { select: { name: true } },
       assignedTo: { select: { name: true } },
@@ -100,10 +107,12 @@ export async function GET(req: NextRequest) {
     take: 5000,
   });
 
-  const satirlar = leadler.map((l) => [
+  const satirlar = leadler.map((ham) => {
+    const l = maskele(ham, s);
+    return [
     l.refNo,
     l.name,
-    prettyPhone(l.phone),
+    l.gizli ? "" : prettyPhone(l.phone),
     l.email ?? "",
     l.country ?? "",
     LEAD_STATUS_LABELS[l.status] ?? l.status,
@@ -116,7 +125,8 @@ export async function GET(req: NextRequest) {
     tarih(l.followUpAt),
     tarih(l.createdAt),
     tarih(l.lastActivityAt),
-  ]);
+    ];
+  });
 
   const csv = csvYap(
     ["Ref", "Ad Soyad", "Telefon", "E-posta", "Ülke", "Aşama", "Kaynak",

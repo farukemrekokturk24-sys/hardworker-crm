@@ -98,13 +98,15 @@ export function proxy(req: NextRequest) {
 }
 
 function guardPanel(req: NextRequest, pathname: string) {
-  const isPanel = pathname.startsWith("/panel") || pathname.startsWith("/emlakci");
+  const emlakci = pathname.startsWith("/emlakci");
+  const isPanel = pathname.startsWith("/panel") || emlakci;
   if (!isPanel) return null;
-  if (pathname === "/panel/giris") return null;
+  // İki ayrı giriş ekranı: ofis ve emlakçı.
+  if (pathname === "/panel/giris" || pathname === "/emlakci/giris") return null;
 
   if (!req.cookies.get(STAFF_COOKIE)?.value) {
     const url = req.nextUrl.clone();
-    url.pathname = "/panel/giris";
+    url.pathname = emlakci ? "/emlakci/giris" : "/panel/giris";
     url.search = "";
     url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);

@@ -51,7 +51,10 @@ export default async function ReportsPage() {
 
   const totalLeads = byStatus.reduce((s, x) => s + x._count, 0);
   const won = byStatus.find((s) => s.status === "WON")?._count ?? 0;
-  const lost = byStatus.find((s) => s.status === "LOST")?._count ?? 0;
+  // Pasif / Olumsuz da kapanmış kabul edilir; kampanyalar için kayıtta kalır.
+  const lost = byStatus
+    .filter((s) => s.status === "LOST" || s.status === "PASSIVE")
+    .reduce((t, s) => t + s._count, 0);
   const totalValue = deals.reduce((s, d) => s + d.agreedPrice, 0);
 
   return (
@@ -72,7 +75,7 @@ export default async function ReportsPage() {
           tone="emerald"
         />
         <StatCard
-          label="Kaybedilen"
+          label="Kaybedilen / Pasif"
           value={lost}
           sub={`%${pct(lost, totalLeads)} kayıp`}
           icon={<Users size={20} />}

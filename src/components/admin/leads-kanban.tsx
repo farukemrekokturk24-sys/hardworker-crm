@@ -178,7 +178,9 @@ function Card({
             {lead.name}
             {lead.temp === "HOT" && <Flame size={11} className="shrink-0 text-[var(--danger)]" />}
           </Link>
-          <p className="whitespace-nowrap text-[0.6875rem] tabular-nums text-muted">{prettyPhone(lead.phone)}</p>
+          <p className="whitespace-nowrap text-[0.6875rem] tabular-nums text-muted">
+            {lead.gizli ? "Emlakçı müşterisi" : prettyPhone(lead.phone)}
+          </p>
         </div>
 
         {saving && <Loader2 size={13} className="mt-1 shrink-0 animate-spin text-muted" />}

@@ -7,8 +7,13 @@ import {
 import { Card, Badge, Avatar } from "@/components/ui/primitives";
 import { FollowUpCard } from "@/components/admin/follow-up-card";
 import { LeadDetail } from "@/components/admin/lead-detail";
+import { LeadDeleteControl } from "@/components/admin/lead-delete";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
+import { can, isDirector, isBroker, BROKER_ROLES } from "@/lib/permissions";
+import {
+  leadKapsami, maskele, maskeliAd, notMetni, leadNo,
+} from "@/lib/lead-gizlilik";
 import {
   LEAD_SOURCE_LABELS, LEAD_STATUS_LABELS, LEAD_STATUS_COLORS,
   LEAD_TEMP_LABELS, LEAD_TEMP_TONE, PURPOSE_LABELS,
@@ -19,8 +24,13 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Params) {
   const { id } = await params;
-  const lead = await prisma.lead.findUnique({ where: { id }, select: { name: true } });
-  return { title: lead?.name ?? "Lead" };
+  const user = await requireSession();
+  const lead = await prisma.lead.findUnique({
+    where: { id },
+    select: { name: true, no: true, referredById: true, createdById: true },
+  });
+  // Sekme başlığı da maskelenir.
+  return { title: lead ? maskeliAd(lead, user) : "Lead" };
 }
 
 export default async function LeadDetailPage({ params }: Params) {
@@ -28,18 +38,27 @@ export default async function LeadDetailPage({ params }: Params) {
   const user = await requireSession();
 
   const [lead, users, projects] = await Promise.all([
+    // Danışman yalnızca kapsamındaki lead'i açabilir; adresi elle yazsa da.
     prisma.lead.findFirst({
-      where: { id, deletedAt: null },
+      where: { id, deletedAt: null, ...leadKapsami(user) },
       include: {
         project: { select: { id: true, name: true, slug: true } },
         unit: { select: { id: true, unitNo: true, type: true } },
         assignedTo: { select: { id: true, name: true } },
+        referredBy: {
+          select: {
+            name: true, company: true, phone: true,
+            accountManager: { select: { name: true } },
+            parentBroker: { select: { name: true, company: true } },
+          },
+        },
+        deleteRequestedBy: { select: { name: true } },
         notes: {
-          include: { user: { select: { name: true } } },
+          include: { user: { select: { name: true, role: true } } },
           orderBy: { createdAt: "desc" },
         },
         activities: {
-          include: { user: { select: { name: true } } },
+          include: { user: { select: { name: true, role: true } } },
           orderBy: { occurredAt: "desc" },
         },
         statusHistory: {
@@ -68,7 +87,7 @@ export default async function LeadDetailPage({ params }: Params) {
       },
     }),
     prisma.user.findMany({
-      where: { active: true },
+      where: { active: true, role: { notIn: [...BROKER_ROLES] } },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
@@ -88,6 +107,18 @@ export default async function LeadDetailPage({ params }: Params) {
 
   if (!lead) notFound();
 
+  // Kimlik ve serbest metinler sunucuda maskelenir; istemciye gitmez.
+  const m = maskele(lead, user);
+  const acente = lead.referredBy
+    ? lead.referredBy.parentBroker?.company || lead.referredBy.company || lead.referredBy.name
+    : null;
+
+  /** Not düşüldüğü andaki aşama — gizli emlakçı notlarında metin yerine gösterilir. */
+  const asamaO = (t: Date) => {
+    const once = lead.statusHistory.filter((h) => h.createdAt <= t);
+    return once.length ? once[0].toStatus : lead.status;
+  };
+
   return (
     <div className="space-y-5">
       <Link
@@ -100,11 +131,11 @@ export default async function LeadDetailPage({ params }: Params) {
       {/* Başlık kartı */}
       <Card className="p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row gap-5">
-          <Avatar name={lead.name} size="lg" tone={avatarTone(lead.id)} />
+          <Avatar name={m.name} size="lg" tone={avatarTone(lead.id)} />
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="crm-h1">{lead.name}</h1>
+              <h1 className="crm-h1">{m.name}</h1>
               <Badge tone={LEAD_TEMP_TONE[lead.temp]}>{LEAD_TEMP_LABELS[lead.temp]}</Badge>
               <Badge
                 className="!ring-transparent"
@@ -122,10 +153,19 @@ export default async function LeadDetailPage({ params }: Params) {
             </div>
 
             <p className="text-sm text-muted mt-1.5 num">
-              {lead.refNo} · {formatDate(lead.createdAt)} tarihinde{" "}
+              No. {leadNo(lead.no)} · {lead.refNo} · {formatDate(lead.createdAt)} tarihinde{" "}
               {LEAD_SOURCE_LABELS[lead.source] ?? lead.source} üzerinden geldi
+              {acente && ` · ${acente}`}
             </p>
 
+            {m.gizli ? (
+              <p className="mt-4 rounded-xl bg-surface-2 px-3.5 py-3 text-sm text-ink-soft leading-relaxed max-w-xl">
+                <strong className="text-ink">Emlakçı müşterisi.</strong> Müşterinin
+                adı ve iletişim bilgileri {acente ?? "emlakçıda"} ve direktörde
+                kalır. Bu kayıt için &quot;{m.name}&quot; numarasıyla emlakçıyla
+                görüşün; aşamayı ve randevuları buradan takip edebilirsiniz.
+              </p>
+            ) : (
             <div className="flex flex-wrap gap-x-5 gap-y-2 mt-4 text-sm">
               <a
                 href={`tel:${lead.phone}`}
@@ -150,8 +190,10 @@ export default async function LeadDetailPage({ params }: Params) {
                 </span>
               )}
             </div>
+            )}
           </div>
 
+          {!m.gizli && (
           <div className="shrink-0 flex sm:flex-col gap-2">
             <a
               href={`https://wa.me/${lead.phone}`}
@@ -168,6 +210,7 @@ export default async function LeadDetailPage({ params }: Params) {
               <Phone size={15} /> Ara
             </a>
           </div>
+          )}
         </div>
 
         {/* Özet bilgiler */}
@@ -206,27 +249,35 @@ export default async function LeadDetailPage({ params }: Params) {
       <LeadDetail
         lead={{
           id: lead.id,
-          name: lead.name,
+          name: m.name,
           status: lead.status,
           temp: lead.temp,
           assignedToId: lead.assignedToId,
-          message: lead.message,
+          message: m.message,
           projectId: lead.projectId,
           utmSource: lead.utmSource,
           utmCampaign: lead.utmCampaign,
           referrer: lead.referrer,
         }}
-        notes={lead.notes.map((n) => ({
-          id: n.id,
-          body: n.body,
-          userName: n.user?.name ?? "Sistem",
-          createdAt: n.createdAt.toISOString(),
-        }))}
+        notes={lead.notes.map((n) => {
+          const t = notMetni({ body: n.body, yazarRol: n.user?.role ?? null }, lead, user);
+          return {
+            id: n.id,
+            body: t.body,
+            gizli: t.gizli,
+            stage: t.gizli ? asamaO(n.createdAt) : null,
+            userName: n.user?.name ?? "Sistem",
+            createdAt: n.createdAt.toISOString(),
+          };
+        })}
         activities={lead.activities.map((a) => ({
           id: a.id,
           type: a.type,
           title: a.title,
-          detail: a.detail,
+          // Gizli lead'de sistem/emlakçı kayıtlarının ayrıntısı müşteri mesajı
+          // içerebilir; yalnızca ofis personelinin kendi yazdıkları görünür.
+          detail:
+            m.gizli && (!a.user || isBroker(a.user.role)) ? null : a.detail,
           outcome: a.outcome,
           userName: a.user?.name ?? "Sistem",
           occurredAt: a.occurredAt.toISOString(),
@@ -235,6 +286,7 @@ export default async function LeadDetailPage({ params }: Params) {
           id: h.id,
           fromStatus: h.fromStatus,
           toStatus: h.toStatus,
+          note: h.note,
           userName: h.user?.name ?? "Sistem",
           createdAt: h.createdAt.toISOString(),
         }))}
@@ -274,7 +326,21 @@ export default async function LeadDetailPage({ params }: Params) {
             status: u.status,
           })),
         }))}
-        canAssign={user.role !== "AGENT"}
+        canAssign={can(user.role, "leads.assign")}
+      />
+
+      <LeadDeleteControl
+        leadId={lead.id}
+        director={isDirector(user.role)}
+        request={
+          lead.deleteRequestedAt
+            ? {
+                at: lead.deleteRequestedAt.toISOString(),
+                by: lead.deleteRequestedBy?.name ?? null,
+                reason: lead.deleteReason,
+              }
+            : null
+        }
       />
     </div>
   );

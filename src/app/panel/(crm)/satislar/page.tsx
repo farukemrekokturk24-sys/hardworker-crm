@@ -3,6 +3,7 @@ import { Handshake, TrendingUp, Wallet, CheckCircle2 } from "lucide-react";
 import { Card, CardHeader, Badge, EmptyState, StatCard } from "@/components/ui/primitives";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
+import { GIZLILIK_ALANLARI, maskeliAd } from "@/lib/lead-gizlilik";
 import { DEAL_STATUS_LABELS, DEAL_STATUS_TONE } from "@/lib/constants";
 import { formatPrice, formatDate, pct } from "@/lib/utils";
 
@@ -14,7 +15,7 @@ export default async function DealsPage() {
   const deals = await prisma.deal.findMany({
     where: user.role === "AGENT" ? { agentId: user.uid } : {},
     include: {
-      lead: { select: { id: true, name: true, phone: true } },
+      lead: { select: { id: true, name: true, ...GIZLILIK_ALANLARI } },
       project: { select: { name: true } },
       unit: { select: { unitNo: true, type: true } },
       agent: { select: { name: true } },
@@ -124,7 +125,7 @@ export default async function DealsPage() {
                           href={`/panel/leadler/${d.lead.id}`}
                           className="font-medium text-ink hover:text-ink transition-colors"
                         >
-                          {d.lead.name}
+                          {maskeliAd(d.lead, user)}
                         </Link>
                       </td>
                       <td className="text-[0.8125rem] text-ink-soft">

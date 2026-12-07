@@ -19,7 +19,13 @@ import {
 } from "@/lib/constants";
 import { formatDateTime, timeAgo, formatPrice, cn } from "@/lib/utils";
 
-type Note = { id: string; body: string; userName: string; createdAt: string };
+type Note = {
+  id: string; body: string; userName: string; createdAt: string;
+  /** Emlakçı notu, içerik yalnızca direktöre açık */
+  gizli?: boolean;
+  /** Not düşüldüğü andaki aşama (gizli notlarda gösterilir) */
+  stage?: string | null;
+};
 type Activity = {
   id: string; type: string; title: string; detail: string | null;
   outcome: string | null; userName: string; occurredAt: string;
@@ -27,6 +33,8 @@ type Activity = {
 type StatusEntry = {
   id: string; fromStatus: string | null; toStatus: string;
   userName: string; createdAt: string;
+  /** Pasif / Olumsuz ya da Kaybedildi nedeni */
+  note?: string | null;
 };
 type Appt = {
   id: string; type: string; status: string; startsAt: string;
@@ -309,6 +317,11 @@ function Timeline({
                 )}
                 <strong className="text-ink">{LEAD_STATUS_LABELS[h.toStatus]}</strong>
               </p>
+              {h.note && (
+                <p className="text-sm text-ink-soft mt-1 leading-relaxed whitespace-pre-line">
+                  Neden: {h.note}
+                </p>
+              )}
               <p className="text-[0.6875rem] text-muted mt-0.5">
                 {h.userName} · {formatDateTime(h.createdAt)}
               </p>
@@ -392,9 +405,16 @@ function Notes({ leadId, notes }: { leadId: string; notes: Note[] }) {
         <ul className="space-y-2.5">
           {notes.map((n) => (
             <li key={n.id} className="rounded-xl bg-surface-2/70 p-4">
-              <p className="text-sm text-ink leading-relaxed whitespace-pre-line">{n.body}</p>
+              {n.gizli ? (
+                <p className="text-sm text-muted leading-relaxed flex items-center gap-2">
+                  <Lock size={13} className="shrink-0" /> {n.body}
+                </p>
+              ) : (
+                <p className="text-sm text-ink leading-relaxed whitespace-pre-line">{n.body}</p>
+              )}
               <p className="text-[0.6875rem] text-muted mt-2">
                 {n.userName} · {formatDateTime(n.createdAt)}
+                {n.gizli && n.stage && ` · aşama: ${LEAD_STATUS_LABELS[n.stage] ?? n.stage}`}
               </p>
             </li>
           ))}

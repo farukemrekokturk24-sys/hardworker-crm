@@ -5,6 +5,7 @@ import { Card, CardHeader, Badge } from "@/components/ui/primitives";
 import { DealControls, InstallmentTable } from "@/components/admin/deal-detail";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
+import { GIZLILIK_ALANLARI, leadErisimi, maskele } from "@/lib/lead-gizlilik";
 import { DEAL_STATUS_LABELS, DEAL_STATUS_TONE } from "@/lib/constants";
 import { formatPrice, formatDate, prettyPhone, pct } from "@/lib/utils";
 
@@ -18,12 +19,12 @@ export async function generateMetadata({ params }: Params) {
 
 export default async function DealDetailPage({ params }: Params) {
   const { id } = await params;
-  await requireSession();
+  const user = await requireSession();
 
   const deal = await prisma.deal.findUnique({
     where: { id },
     include: {
-      lead: { select: { id: true, name: true, phone: true, email: true } },
+      lead: { select: { id: true, name: true, phone: true, email: true, ...GIZLILIK_ALANLARI } },
       project: { select: { name: true, slug: true } },
       unit: {
         select: {
@@ -37,6 +38,11 @@ export default async function DealDetailPage({ params }: Params) {
   });
 
   if (!deal) notFound();
+  // Danışman yalnızca kendi satışını ya da kapsamındaki lead'in satışını açar.
+  if (user.role === "AGENT" && deal.agentId !== user.uid && !(await leadErisimi(user, deal.leadId))) {
+    notFound();
+  }
+  const musteri = maskele(deal.lead, user);
 
   const paid = deal.installments.reduce((s, i) => s + i.paidAmount, 0);
   const progress = pct(paid, deal.agreedPrice);
@@ -73,14 +79,18 @@ export default async function DealDetailPage({ params }: Params) {
                     href={`/panel/leadler/${deal.lead.id}`}
                     className="font-semibold text-ink hover:text-ink transition-colors"
                   >
-                    {deal.lead.name}
+                    {musteri.name}
                   </Link>
-                  <a
-                    href={`tel:${deal.lead.phone}`}
-                    className="flex items-center gap-1.5 text-sm text-muted hover:text-ink transition-colors mt-0.5 num"
-                  >
-                    <Phone size={12} /> {prettyPhone(deal.lead.phone)}
-                  </a>
+                  {musteri.gizli ? (
+                    <p className="text-sm text-muted mt-0.5">Emlakçı müşterisi</p>
+                  ) : (
+                    <a
+                      href={`tel:${musteri.phone}`}
+                      className="flex items-center gap-1.5 text-sm text-muted hover:text-ink transition-colors mt-0.5 num"
+                    >
+                      <Phone size={12} /> {prettyPhone(musteri.phone)}
+                    </a>
+                  )}
                 </dd>
               </div>
 

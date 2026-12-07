@@ -60,7 +60,12 @@ function YeniSifreAlani({ gorunur }: { gorunur: boolean }) {
   );
 }
 
-export function PasswordForm() {
+export function PasswordForm({
+  mevcutEtiketi = "Mevcut şifreniz",
+}: {
+  /** Zorunlu değişimde "Size verilen geçici şifre" yazar */
+  mevcutEtiketi?: string;
+}) {
   const [state, action, pending] = useActionState<ActionState, FormData>(
     changeOwnPassword,
     {}
@@ -76,7 +81,7 @@ export function PasswordForm() {
 
   return (
     <form ref={formRef} action={action} className="space-y-4 max-w-md">
-      <Field label="Mevcut şifreniz" required>
+      <Field label={mevcutEtiketi} required>
         <div className="relative">
           <input
             name="current"

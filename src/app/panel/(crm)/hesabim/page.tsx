@@ -65,8 +65,9 @@ export default async function AccountPage() {
         <ShieldCheck size={18} className="text-brand shrink-0 mt-0.5" />
         <p className="text-[0.8125rem] text-muted leading-relaxed">
           Şifreniz geri döndürülemez biçimde saklanır; yöneticiler dahil kimse
-          mevcut şifrenizi göremez. Şifrenizi unutursanız yöneticiniz size yeni
-          bir şifre atayabilir.
+          mevcut şifrenizi göremez. Şifrenizi unutursanız direktör &quot;Şifre
+          sıfırla&quot; ile size geçici bir şifre verir; ilk girişte kendi
+          şifrenizi belirlersiniz.
         </p>
       </div>
     </div>

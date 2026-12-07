@@ -1,5 +1,8 @@
 import "server-only";
+import { cache } from "react";
+import { randomInt } from "node:crypto";
 import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
@@ -15,7 +18,14 @@ export type SessionUser = {
   email: string;
   role: string;
   avatar?: string | null;
+  /** Oturum sürümü — şifre değişince eski oturumlar geçersiz olur. */
+  sv?: number;
+  /** Geçici şifreyle girildi; panele girmeden önce şifre değiştirilmeli. */
+  mustChangePassword?: boolean;
 };
+
+/** Zorunlu şifre değiştirme sayfası */
+export const SIFRE_DEGISTIR_YOLU = "/hesap/sifre";
 
 export function hashPassword(pw: string) {
   return bcrypt.hash(pw, 10);
@@ -24,8 +34,23 @@ export function verifyPassword(pw: string, hash: string) {
   return bcrypt.compare(pw, hash);
 }
 
+/**
+ * Geçici şifre üretir. Karışan karakterler (0/O, 1/l/I) kullanılmaz; ilk
+ * girişte değiştirilmesi zorunlu olduğu için okunaklı olması yeterlidir.
+ * Şifre yalnızca üretildiği anda bir kez gösterilir, hiçbir yerde düz metin
+ * olarak saklanmaz.
+ */
+export function geciciSifre(uzunluk = 10): string {
+  const harfler = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s = "";
+  for (let i = 0; i < uzunluk; i++) s += harfler[randomInt(harfler.length)];
+  return s;
+}
+
 async function sign(user: SessionUser) {
-  return new SignJWT({ ...user })
+  const { mustChangePassword: _m, ...payload } = user;
+  void _m;
+  return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${MAX_AGE}s`)
@@ -42,22 +67,81 @@ export async function verifyToken(token: string): Promise<SessionUser | null> {
       email: payload.email as string,
       role: payload.role as string,
       avatar: (payload.avatar as string | undefined) ?? null,
+      sv: typeof payload.sv === "number" ? payload.sv : 0,
     };
   } catch {
     return null;
   }
 }
 
-export async function getSession(): Promise<SessionUser | null> {
+/**
+ * Oturumu çözer ve veritabanıyla doğrular.
+ *
+ * İmza tek başına yetmez: kullanıcı pasifleştirildiyse ya da şifresi
+ * değiştirildiyse/sıfırlandıysa eski oturum hemen geçersiz olmalı. Aksi hâlde
+ * geçici şifreyle bir kez giren kişi (örn. emlakçının şifresini bilen
+ * danışman) şifre değiştirildikten sonra da hesapta kalabilirdi.
+ * Rol de her istekte veritabanından okunur. İstek başına bir kez çalışır.
+ */
+export const getSession = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
-  return verifyToken(token);
-}
+  const s = await verifyToken(token);
+  if (!s) return null;
 
+  const u = await prisma.user.findUnique({
+    where: { id: s.uid },
+    select: {
+      active: true, sessionVersion: true, mustChangePassword: true,
+      role: true, name: true, email: true, avatar: true,
+    },
+  });
+  if (!u || !u.active || u.sessionVersion !== (s.sv ?? 0)) return null;
+
+  return {
+    ...s,
+    role: u.role,
+    name: u.name,
+    email: u.email,
+    avatar: u.avatar,
+    mustChangePassword: u.mustChangePassword,
+  };
+});
+
+/**
+ * Oturum zorunlu. Geçici şifreyle girilmişse şifre değiştirme sayfasına
+ * yönlendirir — bu sayede hiçbir sayfa ya da işlem, şifre değiştirilmeden
+ * müşteri verisi gösteremez.
+ */
 export async function requireSession(): Promise<SessionUser> {
   const s = await getSession();
   if (!s) throw new Error("UNAUTHORIZED");
+  if (s.mustChangePassword) redirect(SIFRE_DEGISTIR_YOLU);
   return s;
+}
+
+/** Oturum çerezini güncel kullanıcı bilgisiyle yeniden yazar. */
+export async function oturumuYenile(userId: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) return;
+  await oturumYaz({
+    uid: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    avatar: user.avatar,
+    sv: user.sessionVersion,
+  });
+}
+
+async function oturumYaz(sessionUser: SessionUser) {
+  (await cookies()).set(COOKIE, await sign(sessionUser), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: MAX_AGE,
+  });
 }
 
 export async function login(
@@ -77,15 +161,11 @@ export async function login(
     email: user.email,
     role: user.role,
     avatar: user.avatar,
+    sv: user.sessionVersion,
+    mustChangePassword: user.mustChangePassword,
   };
 
-  (await cookies()).set(COOKIE, await sign(sessionUser), {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: MAX_AGE,
-  });
+  await oturumYaz(sessionUser);
 
   await prisma.user.update({
     where: { id: user.id },

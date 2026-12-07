@@ -6,7 +6,8 @@ import { Logo } from "@/components/brand/logo";
 import { Avatar } from "@/components/ui/primitives";
 import { NotificationBell } from "@/components/admin/notification-bell";
 import { logoutAction } from "@/app/panel/(crm)/actions";
-import { getSession } from "@/lib/auth";
+import { getSession, SIFRE_DEGISTIR_YOLU } from "@/lib/auth";
+import { isBroker } from "@/lib/permissions";
 import { avatarTone } from "@/lib/utils";
 
 export const metadata = {
@@ -20,9 +21,10 @@ export default async function BrokerLayout({
   children: React.ReactNode;
 }) {
   const user = await getSession();
-  if (!user) redirect("/panel/giris");
+  if (!user) redirect("/emlakci/giris");
+  if (user.mustChangePassword) redirect(SIFRE_DEGISTIR_YOLU);
   // Şirket içi roller kendi paneline gider; yönetici önizleme yapabilir.
-  if (user.role !== "BROKER" && user.role !== "SUPER_ADMIN") redirect("/panel");
+  if (!isBroker(user.role) && user.role !== "SUPER_ADMIN") redirect("/panel");
 
   const [bildirimler, okunmamis] = await Promise.all([
     sonBildirimler(user.uid),
@@ -36,7 +38,7 @@ export default async function BrokerLayout({
           <div className="flex items-center gap-4 min-w-0">
             <Logo href="/emlakci" size="sm" />
             <span className="hidden sm:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-emerald-50 text-emerald-700 text-[0.6875rem] font-bold uppercase tracking-wider">
-              Emlakçı Paneli
+              {user.role === "BROKER_OWNER" ? "Acente Ana Hesap" : "Emlakçı Paneli"}
             </span>
           </div>
 

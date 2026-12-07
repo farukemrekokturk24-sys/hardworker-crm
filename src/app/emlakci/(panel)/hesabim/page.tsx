@@ -6,12 +6,13 @@ import { PasswordForm } from "@/components/account/password-form";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
 import { formatDateTime, avatarTone, prettyPhone } from "@/lib/utils";
+import { isBroker } from "@/lib/permissions";
 
 export const metadata = { title: "Hesabım" };
 
 export default async function BrokerAccountPage() {
   const session = await requireSession();
-  if (session.role !== "BROKER") redirect("/panel/hesabim");
+  if (!isBroker(session.role)) redirect("/panel/hesabim");
 
   const user = await prisma.user.findUnique({
     where: { id: session.uid },
@@ -75,8 +76,9 @@ export default async function BrokerAccountPage() {
         <ShieldCheck size={18} className="text-brand shrink-0 mt-0.5" />
         <p className="text-[0.8125rem] text-muted leading-relaxed">
           Şifreniz geri döndürülemez biçimde saklanır; kimse mevcut şifrenizi
-          göremez. Unutursanız sorumlu satış danışmanınız yeni bir şifre
-          atayabilir.
+          göremez. Unutursanız Hardworker ofisinden şifre sıfırlama isteyin;
+          sıfırlamayı yalnızca direktör yapabilir, size yeni bir geçici şifre
+          verilir.
         </p>
       </div>
     </div>

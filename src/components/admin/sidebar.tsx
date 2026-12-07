@@ -6,6 +6,7 @@ import {
   LayoutDashboard, Users, CalendarDays, Handshake, Building2, Store,
   Layers, CheckSquare, BarChart3, Settings, Image as ImageIcon,
   MessageSquare, UserCog, ExternalLink, PanelLeftClose, PanelLeftOpen,
+  ShieldCheck,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { can } from "@/lib/permissions";
@@ -22,6 +23,8 @@ import { cn } from "@/lib/utils";
 type Item = {
   href: string;
   label: string;
+  /** Role göre farklı ad (ör. danışman için "Acentelerim") */
+  labelFor?: Record<string, string>;
   icon: typeof Users;
   area: string;
 };
@@ -49,7 +52,14 @@ const NAV: { section: string; items: Item[] }[] = [
     section: "Yönetim",
     items: [
       { href: "/panel/raporlar", label: "Raporlar", icon: BarChart3, area: "reports" },
-      { href: "/panel/emlakcilar", label: "Emlakçı Performansı", icon: Store, area: "reports" },
+      {
+        href: "/panel/emlakcilar",
+        label: "Emlakçı Performansı",
+        labelFor: { AGENT: "Acentelerim" },
+        icon: Store,
+        area: "brokers",
+      },
+      { href: "/panel/onaylar", label: "Onay Bekleyenler", icon: ShieldCheck, area: "*" },
       { href: "/panel/mesajlar", label: "İletişim Mesajları", icon: MessageSquare, area: "leads" },
       { href: "/panel/kullanicilar", label: "Kullanıcılar", icon: UserCog, area: "*" },
       { href: "/panel/ayarlar", label: "Ayarlar", icon: Settings, area: "*" },
@@ -130,6 +140,7 @@ export function Sidebar({
                       ? pathname === "/panel"
                       : pathname.startsWith(item.href);
                   const badge = counts?.[item.href];
+                  const label = item.labelFor?.[role] ?? item.label;
                   return (
                     <li key={item.href}>
                       <Link
@@ -137,20 +148,20 @@ export function Sidebar({
                         onClick={onNavigate}
                         data-active={active}
                         aria-current={active ? "page" : undefined}
-                        title={collapsed ? item.label : undefined}
+                        title={collapsed ? label : undefined}
                         className={cn("crm-nav-item", collapsed && "justify-center px-0")}
                       >
                         <item.icon size={16} strokeWidth={1.75} className="shrink-0" />
                         {collapsed ? (
                           <>
-                            <span className="crm-tip">{item.label}</span>
+                            <span className="crm-tip">{label}</span>
                             {badge ? (
                               <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-ink" />
                             ) : null}
                           </>
                         ) : (
                           <>
-                            <span className="truncate">{item.label}</span>
+                            <span className="truncate">{label}</span>
                             {badge ? <span className="crm-nav-count">{badge}</span> : null}
                           </>
                         )}

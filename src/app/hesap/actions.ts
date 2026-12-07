@@ -1,12 +1,15 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import {
-  requireSession,
+  getSession,
   hashPassword,
   verifyPassword,
   logActivity,
+  oturumuYenile,
 } from "@/lib/auth";
+import { isBroker } from "@/lib/permissions";
 
 export type ActionState = { ok?: boolean; error?: string };
 
@@ -21,7 +24,11 @@ export async function changeOwnPassword(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  const session = await requireSession();
+  // Geçici şifreyle girilmiş oturum da buraya ulaşabilmeli; bu yüzden
+  // requireSession (şifre değiştirme sayfasına yönlendirir) kullanılmaz.
+  const session = await getSession();
+  if (!session) return { error: "Oturumunuz kapanmış; yeniden giriş yapın." };
+  const zorunlu = !!session.mustChangePassword;
 
   const mevcut = String(formData.get("current") ?? "");
   const yeni = String(formData.get("next") ?? "");
@@ -53,13 +60,22 @@ export async function changeOwnPassword(
     return { error: "Mevcut şifre hatalı." };
   }
 
+  // Oturum sürümü artar: bu şifreyi önceden bilen biri (geçici şifreyi
+  // görmüş danışman gibi) açık oturumuyla hesapta kalamaz.
   await prisma.user.update({
     where: { id: user.id },
-    data: { passwordHash: await hashPassword(yeni) },
+    data: {
+      passwordHash: await hashPassword(yeni),
+      mustChangePassword: false,
+      sessionVersion: { increment: 1 },
+    },
   });
+  // Bu cihazdaki oturum yeni sürümle devam eder.
+  await oturumuYenile(user.id);
 
   // Şifre değişikliği güvenlik olayıdır; kaydı tutulur (şifre asla loglanmaz).
   await logActivity(session.uid, "updated", "user", session.uid, "Şifresini değiştirdi");
 
+  if (zorunlu) redirect(isBroker(session.role) ? "/emlakci" : "/panel");
   return { ok: true };
 }

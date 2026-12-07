@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { leadEtiketi, musteriAcik } from "@/lib/lead-gizlilik";
 
 /**
  * Panel içi bildirimler. Dış servis (WhatsApp, e-posta, push) kullanılmaz;
@@ -9,13 +10,17 @@ export type BildirimTuru =
   | "LINK_OPENED"    // müşteri sunum linkini açtı
   | "NEW_LEAD"       // yeni müşteri adayı düştü
   | "DUPLICATE_LEAD" // aynı numara ikinci kez kaydedilmeye çalışıldı
-  | "FOLLOW_UP";     // günü gelen takip hatırlatması
+  | "FOLLOW_UP"      // günü gelen takip hatırlatması
+  | "APPROVAL"       // çakışan kayıt onaya düştü / karar verildi
+  | "DELETE_REQUEST"; // danışman lead silmek istiyor
 
 export const TUR_ETIKET: Record<BildirimTuru, string> = {
   LINK_OPENED: "Link açıldı",
   NEW_LEAD: "Yeni lead",
   DUPLICATE_LEAD: "Mükerrer kayıt",
   FOLLOW_UP: "Takip zamanı",
+  APPROVAL: "Onay",
+  DELETE_REQUEST: "Silme isteği",
 };
 
 /** Tek kullanıcıya bildirim bırakır. Hata olursa akışı bozmaz. */
@@ -64,6 +69,15 @@ export async function ofisYoneticileri(): Promise<string[]> {
   return users.map((u) => u.id);
 }
 
+/** Direktör(ler) — çakışan kayıt ve silme onayları yalnızca onlara gider. */
+export async function direktorler(): Promise<string[]> {
+  const users = await prisma.user.findMany({
+    where: { active: true, role: "SUPER_ADMIN" },
+    select: { id: true },
+  });
+  return users.map((u) => u.id);
+}
+
 /** Okunmamış bildirim sayısı. */
 export async function okunmamisSayisi(userId: string): Promise<number> {
   try {
@@ -91,7 +105,8 @@ export async function sonBildirimler(userId: string, take = 12) {
  * Panel her açıldığında çağrılır; aynı lead için gün içinde tekrar bildirim
  * oluşturmaz.
  */
-export async function takipHatirlatmalariniIsle(userId: string) {
+export async function takipHatirlatmalariniIsle(user: { uid: string; role: string }) {
+  const userId = user.uid;
   const simdi = new Date();
   const gunBasi = new Date(simdi);
   gunBasi.setHours(0, 0, 0, 0);
@@ -104,7 +119,10 @@ export async function takipHatirlatmalariniIsle(userId: string) {
         followUpDoneAt: null,
         followUpAt: { lte: simdi },
       },
-      select: { id: true, name: true, followUpNote: true },
+      select: {
+        id: true, no: true, name: true, followUpNote: true,
+        referredById: true, createdById: true,
+      },
       take: 20,
     });
     if (!gunu_gelenler.length) return;
@@ -127,7 +145,8 @@ export async function takipHatirlatmalariniIsle(userId: string) {
           bildir({
             userId,
             kind: "FOLLOW_UP",
-            title: `${l.name} için takip zamanı`,
+            // Emlakçı müşterisinin adı danışmana gösterilmez.
+            title: `${musteriAcik(l, user) ? l.name : leadEtiketi(l.no)} için takip zamanı`,
             body: l.followUpNote ?? "Aramanız gereken müşteri.",
             href: `/panel/leadler/${l.id}`,
             leadId: l.id,

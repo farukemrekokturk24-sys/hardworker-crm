@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { ROLE_LABELS } from "@/lib/constants";
-import { formatDateTime } from "@/lib/utils";
+import { siteAdresi } from "@/lib/hesaplar";
 
 export const metadata = { title: "Kullanıcılar" };
 
@@ -19,15 +19,12 @@ export default async function UsersPage() {
       _count: { select: { assignedLeads: true, deals: true } },
       accountManager: { select: { id: true, name: true } },
       introducedBy: { select: { id: true, name: true } },
+      parentBroker: { select: { id: true, name: true } },
     },
     orderBy: [{ active: "desc" }, { name: "asc" }],
   });
 
-  const siteUrl =
-    process.env.NEXT_PUBLIC_SITE_URL ??
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : "http://localhost:3000");
+  const siteUrl = siteAdresi();
 
   return (
     <div className="space-y-5">
@@ -53,6 +50,9 @@ export default async function UsersPage() {
           accountManagerName: u.accountManager?.name ?? null,
           introducedById: u.introducedById,
           introducedByName: u.introducedBy?.name ?? null,
+          parentBrokerId: u.parentBrokerId,
+          parentBrokerName: u.parentBroker?.name ?? null,
+          waitingFirstLogin: u.mustChangePassword,
           lastLogin: u.lastLogin?.toISOString() ?? null,
           leadCount: u._count.assignedLeads,
           dealCount: u._count.deals,

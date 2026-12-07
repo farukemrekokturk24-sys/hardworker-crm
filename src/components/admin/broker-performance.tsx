@@ -2,36 +2,110 @@
 
 import { Fragment, useMemo, useState } from "react";
 import {
-  Link2, MousePointerClick, Users, TrendingUp, ChevronDown, Search, Trophy,
+  Link2, MousePointerClick, Users, TrendingUp, ChevronDown, Search, Trophy, Plus, X,
 } from "lucide-react";
-import { Card, CardHeader, Badge, StatCard, EmptyState, Avatar, inputClass, selectClass } from "@/components/ui/primitives";
-import { formatPrice, timeAgo, avatarTone, pct, cn, sureKisa } from "@/lib/utils";
+import { Card, CardHeader, Badge, StatCard, EmptyState, Avatar, selectClass } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/button";
+import { BrokerAccountForm } from "@/components/admin/broker-account-form";
+import { formatPrice, formatDateTime, timeAgo, avatarTone, pct, cn, sureKisa } from "@/lib/utils";
 
 type LinkRow = {
-  id: string; token: string; label: string | null;
+  id: string; label: string | null;
+  /** Ana hesapta linki paylaşan ekip üyesi */
+  by: string | null;
   projectId: string | null; projectName: string | null;
-  clicks: number; dwellSeconds: number; lastOpenedAt: string | null; createdAt: string;
+  clicks: number; dwellSeconds: number; lastOpenedAt: string | null;
 };
-type Broker = {
+
+export type Activity = "AKTIF" | "AZ" | "UYUYOR" | "ILK_GIRIS" | "PASIF";
+
+export type MemberRow = {
+  id: string; name: string; email: string; active: boolean;
+  lastLogin: string | null; waitingFirstLogin: boolean; activity: Activity;
+  linkCount: number; clicks: number; dwellSeconds: number; leadCount: number; won: number;
+};
+
+export type BrokerRow = {
   id: string; name: string; company: string | null; email: string;
-  phone: string | null; active: boolean; shareCode: string | null;
+  phone: string | null; active: boolean;
+  /** Tekil emlakçı, acente ana hesap ya da ana hesabı listede olmayan alt kullanıcı */
+  kind: "SINGLE" | "OWNER" | "MEMBER";
   accountManagerName: string | null;
   introducedByName: string | null;
+  lastLogin: string | null;
+  activity: Activity;
   leadCount: number; won: number; lost: number; revenue: number;
+  /** Ana hesapta: kendisi + alt kullanıcılar */
+  members: MemberRow[];
   links: LinkRow[];
   byProject: { projectId: string; name: string; leads: number }[];
+};
+
+const AKTIFLIK: Record<Activity, { label: string; tone: string }> = {
+  AKTIF: { label: "Aktif", tone: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  AZ: { label: "Az aktif", tone: "bg-amber-50 text-amber-800 ring-amber-200" },
+  UYUYOR: { label: "Uyuyor", tone: "bg-slate-100 text-slate-600 ring-slate-200" },
+  ILK_GIRIS: { label: "İlk giriş bekleniyor", tone: "bg-sky-50 text-sky-700 ring-sky-200" },
+  PASIF: { label: "Kapalı", tone: "bg-slate-100 text-slate-500 ring-slate-200" },
+};
+
+const TUR_ETIKET: Record<BrokerRow["kind"], string> = {
+  SINGLE: "Tekil",
+  OWNER: "Ana hesap",
+  MEMBER: "Danışman",
 };
 
 export function BrokerPerformance({
   brokers,
   projects,
+  canCreate,
+  staffOptions,
+  owners,
+  fixedManager,
 }: {
-  brokers: Broker[];
+  brokers: BrokerRow[];
   projects: { id: string; name: string }[];
+  canCreate: boolean;
+  staffOptions: { id: string; name: string }[];
+  owners: { id: string; name: string; company: string | null }[];
+  fixedManager?: { id: string; name: string };
 }) {
   const [q, setQ] = useState("");
   const [projectFilter, setProjectFilter] = useState("ALL");
   const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+
+  const ekleme = canCreate && (
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <Button onClick={() => setAdding((v) => !v)} variant={adding ? "ghost" : "primary"}>
+          {adding ? <X size={16} /> : <Plus size={16} />}
+          {adding ? "Kapat" : "Emlakçı ekle"}
+        </Button>
+      </div>
+      {adding && (
+        <Card>
+          <CardHeader
+            title="Yeni emlakçı / acente"
+            subtitle="Geçici şifre üretilir; giriş bilgilerini kopyalayıp emlakçıya iletin."
+          />
+          <div className="p-5 pt-0">
+            <BrokerAccountForm
+              key={formKey}
+              staffOptions={staffOptions}
+              owners={owners}
+              fixedManager={fixedManager}
+              onDone={() => {
+                setAdding(false);
+                setFormKey((k) => k + 1);
+              }}
+            />
+          </div>
+        </Card>
+      )}
+    </div>
+  );
 
   const rows = useMemo(() => {
     return brokers
@@ -51,7 +125,7 @@ export function BrokerPerformance({
       .filter((b) => {
         if (projectFilter !== "ALL" && b.linkCount === 0) return false;
         if (!q) return true;
-        return `${b.name} ${b.company ?? ""} ${b.email}`
+        return `${b.name} ${b.company ?? ""} ${b.email} ${b.members.map((m) => m.name).join(" ")}`
           .toLowerCase()
           .includes(q.toLowerCase());
       })
@@ -72,18 +146,26 @@ export function BrokerPerformance({
 
   if (brokers.length === 0) {
     return (
-      <Card>
-        <EmptyState
-          icon={<Users size={22} />}
-          title="Henüz emlakçı partner yok"
-          description="Kullanıcılar bölümünden BROKER rolüyle partner ekleyebilirsiniz."
-        />
-      </Card>
+      <div className="space-y-5">
+        {ekleme}
+        <Card>
+          <EmptyState
+            icon={<Users size={22} />}
+            title="Henüz emlakçı partner yok"
+            description={
+              canCreate
+                ? "“Emlakçı ekle” ile ilk acenteyi açın."
+                : "Acenteler eklendiğinde burada görünür."
+            }
+          />
+        </Card>
+      </div>
     );
   }
 
   return (
     <div className="space-y-5">
+      {ekleme}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Partner Acente" value={totals.brokers} icon={<Users size={20} />} />
         <StatCard
@@ -137,7 +219,7 @@ export function BrokerPerformance({
           title="Acente sıralaması"
           subtitle="Link açılma sayısına göre"
         />
-        <div className="overflow-x-auto thin-scroll">
+        <div className="crm-scroll-x thin-scroll min-w-0">
           <table className="data-table">
             <thead>
               <tr>
@@ -149,7 +231,9 @@ export function BrokerPerformance({
                 <th>Açılma</th>
                 <th>Okuma süresi</th>
                 <th>Müşteri</th>
-                <th>Kazanılan</th>
+                <th>Satış</th>
+                <th>Son giriş</th>
+                <th>Aktiflik</th>
                 <th className="text-right">Ciro</th>
               </tr>
             </thead>
@@ -183,9 +267,17 @@ export function BrokerPerformance({
                       <div className="flex items-center gap-3">
                         <Avatar name={b.name} size="sm" tone={avatarTone(b.id)} />
                         <div className="min-w-0">
-                          <p className="font-semibold text-ink truncate">{b.name}</p>
+                          <p className="font-semibold text-ink truncate">
+                            {b.company ?? b.name}
+                            {b.kind !== "SINGLE" && (
+                              <span className="ml-2 align-middle text-[0.6875rem] font-semibold text-brand">
+                                {TUR_ETIKET[b.kind]}
+                                {b.kind === "OWNER" && ` · ${b.members.length} kişi`}
+                              </span>
+                            )}
+                          </p>
                           <p className="text-xs text-muted truncate">
-                            {b.company ?? b.email}
+                            {b.company ? b.name : b.email}
                           </p>
                         </div>
                       </div>
@@ -212,6 +304,12 @@ export function BrokerPerformance({
                         </span>
                       )}
                     </td>
+                    <td className="text-[0.75rem] text-muted whitespace-nowrap">
+                      {b.lastLogin ? timeAgo(b.lastLogin) : "Hiç"}
+                    </td>
+                    <td>
+                      <Badge tone={AKTIFLIK[b.activity].tone}>{AKTIFLIK[b.activity].label}</Badge>
+                    </td>
                     <td className="text-right num font-semibold">
                       {b.revenue > 0 ? formatPrice(b.revenue) : "—"}
                     </td>
@@ -219,8 +317,10 @@ export function BrokerPerformance({
 
                   {open === b.id && (
                     <tr key={`${b.id}-detay`}>
-                      <td colSpan={8} className="!p-0">
+                      <td colSpan={12} className="!p-0">
                         <div className="bg-surface-2/60 px-5 py-5 space-y-5">
+                          {b.members.length > 0 && <TeamBreakdown members={b.members} ownerId={b.id} />}
+
                           {/* Link dökümü */}
                           <div>
                             <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-muted mb-2.5">
@@ -239,6 +339,9 @@ export function BrokerPerformance({
                                       {l.projectName ?? "Tüm projeler"}
                                       {l.label && (
                                         <span className="text-muted font-normal"> · {l.label}</span>
+                                      )}
+                                      {l.by && (
+                                        <span className="text-muted font-normal"> · {l.by}</span>
                                       )}
                                     </span>
                                     <Badge tone="bg-brand-50 text-brand ring-brand/20">
@@ -293,6 +396,62 @@ export function BrokerPerformance({
           </table>
         </div>
       </Card>
+    </div>
+  );
+}
+
+/** Ana hesabın ekibi: kim kaç sunum yaptı, kaç müşteri getirdi, ne zaman girdi. */
+function TeamBreakdown({ members, ownerId }: { members: MemberRow[]; ownerId: string }) {
+  return (
+    <div>
+      <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-muted mb-2.5">
+        Ekip — kim kaç sunum yaptı
+      </p>
+      <div className="crm-scroll-x thin-scroll min-w-0 rounded-lg border border-border bg-surface">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Kişi</th>
+              <th className="text-right">Link</th>
+              <th className="text-right">Açılma</th>
+              <th className="text-right">Okuma</th>
+              <th className="text-right">Müşteri</th>
+              <th className="text-right">Satış</th>
+              <th>Son giriş</th>
+              <th>Aktiflik</th>
+            </tr>
+          </thead>
+          <tbody>
+            {members
+              .slice()
+              .sort((a, b) => b.clicks - a.clicks || b.leadCount - a.leadCount)
+              .map((m) => (
+                <tr key={m.id} className={m.active ? undefined : "opacity-60"}>
+                  <td>
+                    <p className="font-medium text-ink">
+                      {m.name}
+                      {m.id === ownerId && (
+                        <span className="ml-1.5 text-xs font-normal text-muted">(ana hesap)</span>
+                      )}
+                    </p>
+                    <p className="text-xs text-muted">{m.email}</p>
+                  </td>
+                  <td className="text-right num">{m.linkCount}</td>
+                  <td className="text-right num font-semibold text-ink">{m.clicks}</td>
+                  <td className="text-right text-[0.8125rem] text-ink-soft">{sureKisa(m.dwellSeconds)}</td>
+                  <td className="text-right num">{m.leadCount}</td>
+                  <td className="text-right num">{m.won}</td>
+                  <td className="text-[0.75rem] text-muted whitespace-nowrap">
+                    {m.lastLogin ? formatDateTime(m.lastLogin) : "Hiç"}
+                  </td>
+                  <td>
+                    <Badge tone={AKTIFLIK[m.activity].tone}>{AKTIFLIK[m.activity].label}</Badge>
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

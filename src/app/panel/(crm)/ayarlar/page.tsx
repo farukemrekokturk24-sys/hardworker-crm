@@ -1,11 +1,14 @@
 import { redirect } from "next/navigation";
-import { Lock, Phone, Mail, MapPin, Shield } from "lucide-react";
+import { Lock, Phone, Mail, MapPin, Shield, Megaphone } from "lucide-react";
 import { Card, CardHeader, Badge } from "@/components/ui/primitives";
-import { PriceGateSettings } from "@/components/admin/settings-form";
+import { PriceGateSettings, CampaignSettings } from "@/components/admin/settings-form";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { BRAND } from "@/lib/constants";
+import {
+  CAMPAIGN_KEY, PAYMENT_TERMS_KEY, getCampaignItems, paymentTermsPublished,
+} from "@/lib/campaign";
 
 export const metadata = { title: "Ayarlar" };
 
@@ -16,9 +19,11 @@ export default async function SettingsPage() {
   const settings = await prisma.setting.findMany();
   const map = Object.fromEntries(settings.map((s) => [s.key, s.value]));
 
-  const [leadCount, gateCount] = await Promise.all([
+  const [leadCount, gateCount, campaign, termsPublished] = await Promise.all([
     prisma.lead.count({ where: { deletedAt: null } }),
     prisma.lead.count({ where: { deletedAt: null, source: "PRICE_GATE" } }),
+    getCampaignItems(),
+    paymentTermsPublished(),
   ]);
 
   return (
@@ -58,6 +63,25 @@ export default async function SettingsPage() {
               (map["crm.priceGate.title"] as string) ??
               "Fiyat listesini görmek için kayıt olun"
             }
+          />
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title={
+            <span className="flex items-center gap-2">
+              <Megaphone size={17} className="text-brand" /> Kampanya Metinleri
+            </span>
+          }
+          subtitle="Ana sayfa ve “Neden Kıbrıs” sayfasındaki kampanya maddeleri"
+        />
+        <div className="p-5 pt-0">
+          <CampaignSettings
+            campaignKey={CAMPAIGN_KEY}
+            termsKey={PAYMENT_TERMS_KEY}
+            items={campaign}
+            termsPublished={termsPublished}
           />
         </div>
       </Card>
@@ -109,11 +133,13 @@ export default async function SettingsPage() {
         />
         <ul className="p-5 space-y-3 text-sm">
           {[
-            { role: "Süper Yönetici", desc: "Tüm modüllere ve ayarlara erişir." },
-            { role: "Satış Müdürü", desc: "Lead atar, envanter ve fiyatları düzenler, raporları görür." },
-            { role: "Satış Danışmanı", desc: "Sadece kendisine atanan lead'leri ve randevuları görür." },
+            { role: "Süper Yönetici", desc: "Direktör. Tüm modüllere erişir; emlakçı müşterilerinin adını ve telefonunu gören, çakışan kayıtları ve silme isteklerini onaylayan, şifre sıfırlayan tek roldür." },
+            { role: "Satış Müdürü", desc: "Lead atar, envanter ve fiyatları düzenler, raporları görür. Emlakçı müşterilerini “Lead 013” olarak görür." },
+            { role: "Satış Danışmanı", desc: "Kendisine atanan, kendi eklediği ve sorumlusu olduğu acentelerin lead'lerini görür; emlakçı müşterileri maskelidir. Acente açabilir, lead silmek için direktöre istek gönderir." },
             { role: "Pazarlama", desc: "Lead'leri ve proje içeriğini yönetir, raporlara erişir." },
             { role: "Görüntüleyici", desc: "Sadece genel bakış ekranını görür." },
+            { role: "Emlakçı", desc: "Yalnızca emlakçı paneline girer; kendi müşterilerini ve sunum linklerini görür." },
+            { role: "Emlakçı Ana Hesap", desc: "Acente sahibi. Kendi danışmanlarını açar, ekibinin tüm müşterilerini ve kimin kaç sunum yaptığını görür." },
           ].map((r) => (
             <li key={r.role} className="flex gap-3">
               <Badge className="shrink-0 w-32 justify-center">{r.role}</Badge>

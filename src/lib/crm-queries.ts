@@ -1,12 +1,19 @@
 import "server-only";
 import { prisma } from "./prisma";
+import { GIZLILIK_ALANLARI, leadKapsami, maskele, type Izleyici } from "./lead-gizlilik";
 
 const startOfDay = (d = new Date()) => new Date(new Date(d).setHours(0, 0, 0, 0));
 const daysAgo = (n: number) => startOfDay(new Date(Date.now() - n * 86400000));
 
-export async function getDashboardData(userId: string, role: string) {
-  const isAgent = role === "AGENT";
-  const leadScope = isAgent ? { assignedToId: userId } : {};
+export async function getDashboardData(user: Izleyici) {
+  const userId = user.uid;
+  const isAgent = user.role === "AGENT";
+  const leadScope = leadKapsami(user);
+  // Danışman yalnızca kendi randevularını görür (randevular sayfasıyla aynı).
+  const apptScope = isAgent ? { userId } : {};
+  const apptLead = {
+    select: { id: true, name: true, phone: true, ...GIZLILIK_ALANLARI },
+  };
 
   const [
     totalLeads, newLeads, hotLeads, wonLeads, lostLeads,
@@ -16,9 +23,9 @@ export async function getDashboardData(userId: string, role: string) {
   ] = await Promise.all([
     prisma.lead.count({ where: { deletedAt: null, ...leadScope } }),
     prisma.lead.count({ where: { deletedAt: null, status: "NEW", ...leadScope } }),
-    prisma.lead.count({ where: { deletedAt: null, temp: "HOT", status: { notIn: ["WON", "LOST"] }, ...leadScope } }),
+    prisma.lead.count({ where: { deletedAt: null, temp: "HOT", status: { notIn: ["WON", "LOST", "PASSIVE"] }, ...leadScope } }),
     prisma.lead.count({ where: { deletedAt: null, status: "WON", ...leadScope } }),
-    prisma.lead.count({ where: { deletedAt: null, status: "LOST", ...leadScope } }),
+    prisma.lead.count({ where: { deletedAt: null, status: { in: ["LOST", "PASSIVE"] }, ...leadScope } }),
     prisma.lead.count({ where: { deletedAt: null, createdAt: { gte: daysAgo(30) }, ...leadScope } }),
     prisma.lead.count({
       where: {
@@ -36,9 +43,10 @@ export async function getDashboardData(userId: string, role: string) {
       where: {
         startsAt: { gte: startOfDay(), lt: new Date(startOfDay().getTime() + 86400000) },
         status: { in: ["SCHEDULED", "CONFIRMED"] },
+        ...apptScope,
       },
       include: {
-        lead: { select: { id: true, name: true, phone: true } },
+        lead: apptLead,
         project: { select: { name: true } },
         user: { select: { name: true } },
       },
@@ -48,9 +56,10 @@ export async function getDashboardData(userId: string, role: string) {
       where: {
         startsAt: { gte: new Date() },
         status: { in: ["SCHEDULED", "CONFIRMED"] },
+        ...apptScope,
       },
       include: {
-        lead: { select: { id: true, name: true, phone: true } },
+        lead: apptLead,
         project: { select: { name: true } },
       },
       orderBy: { startsAt: "asc" },
@@ -128,8 +137,11 @@ export async function getDashboardData(userId: string, role: string) {
     totalLeads, newLeads, hotLeads, wonLeads, lostLeads,
     leadsLast30, growth, conversion,
     unitStats, pipelineValue, closedValue,
-    todayAppointments, upcomingAppointments,
-    myTasks, overdueTasks, recentLeads,
+    // Emlakçı müşterilerinin kimliği izleyiciye göre maskelenir.
+    todayAppointments: todayAppointments.map((a) => ({ ...a, lead: maskele(a.lead, user) })),
+    upcomingAppointments: upcomingAppointments.map((a) => ({ ...a, lead: maskele(a.lead, user) })),
+    myTasks, overdueTasks,
+    recentLeads: recentLeads.map((l) => maskele(l, user)),
     bySource: bySource.map((s) => ({ source: s.source, count: s._count })),
     byStatus: byStatus.map((s) => ({ status: s.status, count: s._count })),
     weekly,

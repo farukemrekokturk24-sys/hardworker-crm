@@ -15,52 +15,70 @@ datasource db {
 // Roller: SUPER_ADMIN | SALES_MANAGER | AGENT | MARKETING | VIEWER
 // ============================================================================
 
-// Roller: SUPER_ADMIN | SALES_MANAGER | AGENT | MARKETING | VIEWER | BROKER
-// BROKER = dış emlakçı; yalnızca kendi müşterilerini görür.
+// Roller: SUPER_ADMIN | SALES_MANAGER | AGENT | MARKETING | VIEWER | BROKER | BROKER_OWNER
+// BROKER = dış emlakçı (tekil ya da bir ana hesabın alt kullanıcısı); yalnızca
+// kendi müşterilerini görür. BROKER_OWNER = acente ana hesabı; kendi ekibini
+// açar ve ekibin müşterilerini görür.
 model User {
-  id           String    @id @default(cuid())
-  name         String
-  email        String    @unique
-  phone        String?
-  passwordHash String
-  role         String    @default("AGENT")
-  avatar       String?
-  active       Boolean   @default(true)
-  lastLogin    DateTime?
+  id                 String    @id @default(cuid())
+  name               String
+  email              String    @unique
+  phone              String?
+  passwordHash       String
+  role               String    @default("AGENT")
+  avatar             String?
+  active             Boolean   @default(true)
+  lastLogin          DateTime?
+  /// Verilen şifre geçicidir; ilk girişte değiştirilmeden panele girilemez.
+  mustChangePassword Boolean   @default(false)
+  /// Şifre değişince ya da sıfırlanınca artar; eski oturumlar geçersiz olur.
+  sessionVersion     Int       @default(0)
 
   /// Emlakçının sunum linklerinde kullanılan kısa kod
-  shareCode    String?   @unique
+  shareCode        String? @unique
   /// Emlakçının bağlı olduğu ofis/firma
-  company      String?
+  company          String?
   /// Bu emlakçıdan sorumlu şirket içi satış danışmanı
   accountManagerId String?
   accountManager   User?   @relation("BrokerAccountManager", fields: [accountManagerId], references: [id], onDelete: SetNull)
   /// Acenteyi şirkete kazandıran şirket içi kişi
   introducedById   String?
   introducedBy     User?   @relation("BrokerIntroducer", fields: [introducedById], references: [id], onDelete: SetNull)
+  /// Alt kullanıcının bağlı olduğu acente ana hesabı (accountManagerId ile
+  /// karıştırmayın — o, şirket içi sorumlu danışmandır).
+  parentBrokerId   String?
+  parentBroker     User?   @relation("BrokerTeam", fields: [parentBrokerId], references: [id], onDelete: SetNull)
 
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  assignedLeads   Lead[]              @relation("LeadAssignee")
-  leadNotes       LeadNote[]
-  leadActivities  LeadActivity[]
-  statusChanges   LeadStatusHistory[]
-  appointments    Appointment[]
-  deals           Deal[]              @relation("DealAgent")
-  tasks           Task[]              @relation("TaskAssignee")
-  createdTasks    Task[]              @relation("TaskCreator")
-  media           Media[]
-  activityLogs    ActivityLog[]
+  assignedLeads  Lead[]              @relation("LeadAssignee")
+  leadNotes      LeadNote[]
+  leadActivities LeadActivity[]
+  statusChanges  LeadStatusHistory[]
+  appointments   Appointment[]
+  deals          Deal[]              @relation("DealAgent")
+  tasks          Task[]              @relation("TaskAssignee")
+  createdTasks   Task[]              @relation("TaskCreator")
+  media          Media[]
+  activityLogs   ActivityLog[]
 
   /// Bu emlakçının getirdiği müşteriler
-  referredLeads   Lead[]              @relation("LeadReferrer")
-  shareLinks      ShareLink[]
+  referredLeads     Lead[]         @relation("LeadReferrer")
+  shareLinks        ShareLink[]
   /// Sorumlusu olduğu emlakçılar
-  managedBrokers  User[]              @relation("BrokerAccountManager")
+  managedBrokers    User[]         @relation("BrokerAccountManager")
   /// Şirkete kazandırdığı emlakçılar
-  introducedBrokers User[]            @relation("BrokerIntroducer")
-  notifications   Notification[]
+  introducedBrokers User[]         @relation("BrokerIntroducer")
+  notifications     Notification[]
+  /// Ana hesabın açtığı alt kullanıcılar
+  teamMembers       User[]         @relation("BrokerTeam")
+  /// Bu kullanıcının panelden ya da emlakçı panelinden eklediği lead'ler
+  createdLeads      Lead[]         @relation("LeadCreator")
+  deleteRequests    Lead[]         @relation("LeadDeleteRequester")
+  pendingLeads      PendingLead[]  @relation("PendingCreator")
+  pendingReferred   PendingLead[]  @relation("PendingReferrer")
+  pendingDecided    PendingLead[]  @relation("PendingDecider")
 }
 
 // ============================================================================
@@ -69,62 +87,63 @@ model User {
 
 // status: UPCOMING | ONGOING | COMPLETED
 model Project {
-  id            String    @id @default(cuid())
-  slug          String    @unique
+  id            String  @id @default(cuid())
+  slug          String  @unique
   name          String
   nameEn        String?
   tagline       String?
   taglineEn     String?
   descriptionTr String?
   descriptionEn String?
-  status        String    @default("ONGOING")
-  published     Boolean   @default(true)
-  featured      Boolean   @default(false)
+  status        String  @default("ONGOING")
+  published     Boolean @default(true)
+  featured      Boolean @default(false)
 
-  city          String?
-  district      String?
-  address       String?
-  lat           Float?
-  lng           Float?
-  mapsUrl       String?
+  city     String?
+  district String?
+  address  String?
+  lat      Float?
+  lng      Float?
+  mapsUrl  String?
 
   startDate     DateTime?
   deliveryDate  DateTime?
   deliveryLabel String?
 
-  coverImage    String?
-  heroImage     String?
-  videoUrl      String?
-  tourUrl       String?
-  catalogUrl    String?
+  coverImage     String?
+  heroImage      String?
+  videoUrl       String?
+  tourUrl        String?
+  catalogUrl     String?
   paymentPlanUrl String?
 
   // Ödeme planı
-  downPaymentPct   Int?
+  downPaymentPct    Int?
   installmentMonths Int?
-  paymentTermsTr   String?
-  paymentTermsEn   String?
-  specialTerms     Json?   // [{ downPct, benefitTr, benefitEn }]
+  paymentTermsTr    String?
+  paymentTermsEn    String?
+  specialTerms      Json? // [{ downPct, benefitTr, benefitEn }]
 
-  features      Json?     // string[] (TR)
-  featuresEn    Json?
-  amenities     Json?     // [{ icon, labelTr, labelEn }]
+  features   Json? // string[] (TR)
+  featuresEn Json?
+  amenities  Json? // [{ icon, labelTr, labelEn }]
 
-  seoTitle      String?
+  seoTitle       String?
   seoDescription String?
 
-  order         Int       @default(0)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  blocks        Block[]
-  units         Unit[]
-  images        ProjectImage[]
-  leads         Lead[]
-  appointments  Appointment[]
-  deals         Deal[]
-  views         UnitView[]
-  shareLinks    ShareLink[]
+  blocks       Block[]
+  units        Unit[]
+  images       ProjectImage[]
+  leads        Lead[]
+  appointments Appointment[]
+  deals        Deal[]
+  views        UnitView[]
+  shareLinks   ShareLink[]
+  pendingLeads PendingLead[]
 }
 
 model Block {
@@ -135,28 +154,28 @@ model Block {
   floors    Int?
   order     Int     @default(0)
 
-  units     Unit[]
+  units Unit[]
 
   @@unique([projectId, name])
 }
 
 // status: AVAILABLE | RESERVED | SOLD | BLOCKED
 model Unit {
-  id          String   @id @default(cuid())
-  projectId   String
-  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  blockId     String?
-  block       Block?   @relation(fields: [blockId], references: [id], onDelete: SetNull)
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  blockId   String?
+  block     Block?  @relation(fields: [blockId], references: [id], onDelete: SetNull)
 
   unitNo      String
-  type        String            // Studio | 1+1 | 2+1 | 3+1 | 2+1 Loft
-  definition  String?           // FLAT | PENTHOUSE | LOFT PENTHOUSE
-  floor       String?           // Zemin Kat | 1. Kat ...
+  type        String // Studio | 1+1 | 2+1 | 3+1 | 2+1 Loft
+  definition  String? // FLAT | PENTHOUSE | LOFT PENTHOUSE
+  floor       String? // Zemin Kat | 1. Kat ...
   floorNo     Int?
-  grossArea   Float?            // m²
+  grossArea   Float? // m²
   terraceArea Float?
   gardenArea  Float?
-  facing      String?           // Güney/Batı ...
+  facing      String? // Güney/Batı ...
   bedrooms    Int?
   bathrooms   Int?
   price       Float?
@@ -168,10 +187,10 @@ model Unit {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  deals       Deal[]
+  deals        Deal[]
   appointments Appointment[]
-  leads       Lead[]
-  views       UnitView[]
+  leads        Lead[]
+  views        UnitView[]
 
   @@unique([projectId, unitNo])
 }
@@ -185,7 +204,7 @@ model ProjectImage {
   category  String   @default("exterior")
   caption   String?
   alt       String?
-  subGroup  String?  // "1+1", "MAYIS 2026" gibi alt kırılım
+  subGroup  String? // "1+1", "MAYIS 2026" gibi alt kırılım
   order     Int      @default(0)
   createdAt DateTime @default(now())
 }
@@ -195,31 +214,35 @@ model ProjectImage {
 // ============================================================================
 
 // source: PRICE_GATE | CONTACT_FORM | WHATSAPP | PHONE | INSTAGRAM | FACEBOOK | REFERRAL | WALK_IN | MANUAL
-// status:  NEW | CONTACTED | QUALIFIED | VIEWING | NEGOTIATION | RESERVED | WON | LOST
+// status:  NEW | CONTACTED | QUALIFIED | VIEWING | NEGOTIATION | RESERVED | WON | LOST | PASSIVE
 model Lead {
-  id        String   @id @default(cuid())
-  refNo     String   @unique
-  name      String
-  phone     String
-  email     String?
-  country   String?
-  language  String   @default("tr")
+  id       String  @id @default(cuid())
+  refNo    String  @unique
+  /// Kısa, sabit lead numarası ("Lead 013"). Danışman ve emlakçı aynı numarayı görür.
+  no       Int     @unique @default(autoincrement())
+  name     String
+  /// Mükerrer kontrolü için sadeleştirilmiş ad (küçük harf, Türkçe harfsiz)
+  nameKey  String?
+  phone    String
+  email    String?
+  country  String?
+  language String  @default("tr")
 
-  source    String   @default("PRICE_GATE")
-  status    String   @default("NEW")
-  score     Int      @default(0)
-  temp      String   @default("WARM") // HOT | WARM | COLD
+  source String @default("PRICE_GATE")
+  status String @default("NEW")
+  score  Int    @default(0)
+  temp   String @default("WARM") // HOT | WARM | COLD
 
   projectId String?
   project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
   unitId    String?
   unit      Unit?    @relation(fields: [unitId], references: [id], onDelete: SetNull)
 
-  interestedTypes Json?   // string[] — 1+1, 2+1
-  budgetMin Float?
-  budgetMax Float?
-  purpose   String?       // YATIRIM | OTURUM | KIRALAMA
-  message   String?
+  interestedTypes Json? // string[] — 1+1, 2+1
+  budgetMin       Float?
+  budgetMax       Float?
+  purpose         String? // YATIRIM | OTURUM | KIRALAMA
+  message         String?
 
   assignedToId String?
   assignedTo   User?   @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
@@ -228,6 +251,17 @@ model Lead {
   referredById String?
   referredBy   User?   @relation("LeadReferrer", fields: [referredById], references: [id], onDelete: SetNull)
 
+  /// Kaydı elle ekleyen kullanıcı (danışman ya da emlakçı). Danışmanın kendi
+  /// eklediği lead'ler ona açık kalır.
+  createdById String?
+  createdBy   User?   @relation("LeadCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  /// Direktör onayı bekleyen silme isteği
+  deleteRequestedAt   DateTime?
+  deleteRequestedById String?
+  deleteRequestedBy   User?     @relation("LeadDeleteRequester", fields: [deleteRequestedById], references: [id], onDelete: SetNull)
+  deleteReason        String?
+
   utmSource   String?
   utmMedium   String?
   utmCampaign String?
@@ -235,16 +269,16 @@ model Lead {
   ipAddress   String?
   userAgent   String?
 
-  consentKvkk Boolean  @default(true)
-  lastActivityAt DateTime @default(now())
-  convertedAt DateTime?
-  deletedAt   DateTime?
+  consentKvkk    Boolean   @default(true)
+  lastActivityAt DateTime  @default(now())
+  convertedAt    DateTime?
+  deletedAt      DateTime?
   /// "Şu tarihte ara" — o gün panelde hatırlatma çıkar
-  followUpAt   DateTime?
-  followUpNote String?
+  followUpAt     DateTime?
+  followUpNote   String?
   followUpDoneAt DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   notes         LeadNote[]
   activities    LeadActivity[]
@@ -254,17 +288,65 @@ model Lead {
   tasks         Task[]
   views         UnitView[]
 
+  pendingMatches PendingLead[] @relation("PendingMatch")
+  pendingResults PendingLead[] @relation("PendingResult")
+
   @@index([phone])
   @@index([status])
+  @@index([nameKey])
+}
+
+/// Aynı müşteri ikinci kez eklenmek istendiğinde kayıt doğrudan açılmaz,
+/// direktörün onayına düşer. Ekleyen yalnızca "onaya düştü" bilgisini görür.
+// status: PENDING | APPROVED | REJECTED
+// matchReason: PHONE | NAME | BOTH
+model PendingLead {
+  id     String @id @default(cuid())
+  status String @default("PENDING")
+
+  name    String
+  phone   String
+  email   String?
+  country String?
+  purpose String?
+  message String?
+  source  String  @default("REFERRAL")
+
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  /// Kaydı ekleyen kullanıcı (site formundan geldiyse boş)
+  createdById  String?
+  createdBy    User?   @relation("PendingCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Müşteriyi getiren emlakçı
+  referredById String?
+  referredBy   User?   @relation("PendingReferrer", fields: [referredById], references: [id], onDelete: SetNull)
+
+  /// Eşleştiği mevcut lead ve eşleşme nedeni
+  matchedLeadId String?
+  matchedLead   Lead?   @relation("PendingMatch", fields: [matchedLeadId], references: [id], onDelete: SetNull)
+  matchReason   String
+
+  decidedById  String?
+  decidedBy    User?     @relation("PendingDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt    DateTime?
+  /// Onaylandıysa açılan yeni lead
+  resultLeadId String?
+  resultLead   Lead?     @relation("PendingResult", fields: [resultLeadId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([status])
+  @@index([createdById])
 }
 
 /// Panel içi bildirim — dış servis kullanılmaz.
 model Notification {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   /// Bildirimin düşeceği kullanıcı
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// LINK_OPENED | NEW_LEAD | DUPLICATE_LEAD | FOLLOW_UP
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// LINK_OPENED | NEW_LEAD | DUPLICATE_LEAD | FOLLOW_UP | APPROVAL | DELETE_REQUEST
   kind      String
   title     String
   body      String?
@@ -272,7 +354,7 @@ model Notification {
   href      String?
   leadId    String?
   readAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([userId, readAt])
   @@index([createdAt])
@@ -291,17 +373,17 @@ model LeadNote {
 
 // type: CALL | WHATSAPP | EMAIL | MEETING | VIEWING | NOTE | SYSTEM
 model LeadActivity {
-  id        String   @id @default(cuid())
-  leadId    String
-  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  userId    String?
-  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  type      String
-  title     String
-  detail    String?
-  outcome   String?  // ULASILDI | ULASILAMADI | MESGUL | ILGILENMIYOR
+  id         String   @id @default(cuid())
+  leadId     String
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type       String
+  title      String
+  detail     String?
+  outcome    String? // ULASILDI | ULASILAMADI | MESGUL | ILGILENMIYOR
   occurredAt DateTime @default(now())
-  createdAt DateTime @default(now())
+  createdAt  DateTime @default(now())
 }
 
 model LeadStatusHistory {
@@ -312,6 +394,8 @@ model LeadStatusHistory {
   user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   fromStatus String?
   toStatus   String
+  /// Pasif / Olumsuz ya da Kaybedildi'ye alınırken yazılan neden
+  note       String?
   createdAt  DateTime @default(now())
 }
 
@@ -345,82 +429,82 @@ model Appointment {
   userId    String?
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  type      String   @default("VIEWING")
-  status    String   @default("SCHEDULED")
+  type      String    @default("VIEWING")
+  status    String    @default("SCHEDULED")
   startsAt  DateTime
   endsAt    DateTime?
   location  String?
   notes     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   @@index([startsAt])
 }
 
 // status: RESERVATION | CONTRACT | COMPLETED | CANCELLED
 model Deal {
-  id        String   @id @default(cuid())
-  refNo     String   @unique
+  id        String  @id @default(cuid())
+  refNo     String  @unique
   leadId    String
-  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  lead      Lead    @relation(fields: [leadId], references: [id], onDelete: Cascade)
   projectId String
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   unitId    String
-  unit      Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  unit      Unit    @relation(fields: [unitId], references: [id], onDelete: Cascade)
   agentId   String?
-  agent     User?    @relation("DealAgent", fields: [agentId], references: [id], onDelete: SetNull)
+  agent     User?   @relation("DealAgent", fields: [agentId], references: [id], onDelete: SetNull)
 
-  listPrice   Float
-  agreedPrice Float
-  currency    String  @default("GBP")
-  discountPct Float?
-  downPaymentPct Int?
-  downPayment    Float?
+  listPrice         Float
+  agreedPrice       Float
+  currency          String @default("GBP")
+  discountPct       Float?
+  downPaymentPct    Int?
+  downPayment       Float?
   installmentMonths Int?
 
-  status      String   @default("RESERVATION")
-  reservedAt  DateTime?
-  contractAt  DateTime?
-  completedAt DateTime?
-  cancelledAt DateTime?
+  status       String    @default("RESERVATION")
+  reservedAt   DateTime?
+  contractAt   DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
   cancelReason String?
-  notes       String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   installments Installment[]
 }
 
 // status: PENDING | PARTIAL | PAID | OVERDUE
 model Installment {
-  id        String   @id @default(cuid())
-  dealId    String
-  deal      Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
-  no        Int
-  label     String?
-  dueDate   DateTime
-  amount    Float
-  paidAmount Float   @default(0)
-  paidAt    DateTime?
-  status    String   @default("PENDING")
-  createdAt DateTime @default(now())
+  id         String    @id @default(cuid())
+  dealId     String
+  deal       Deal      @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  no         Int
+  label      String?
+  dueDate    DateTime
+  amount     Float
+  paidAmount Float     @default(0)
+  paidAt     DateTime?
+  status     String    @default("PENDING")
+  createdAt  DateTime  @default(now())
 }
 
 model Task {
-  id        String   @id @default(cuid())
-  title     String
-  detail    String?
-  dueDate   DateTime?
-  priority  String   @default("NORMAL") // LOW | NORMAL | HIGH
-  done      Boolean  @default(false)
-  doneAt    DateTime?
+  id       String    @id @default(cuid())
+  title    String
+  detail   String?
+  dueDate  DateTime?
+  priority String    @default("NORMAL") // LOW | NORMAL | HIGH
+  done     Boolean   @default(false)
+  doneAt   DateTime?
 
-  leadId      String?
-  lead        Lead?   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  leadId       String?
+  lead         Lead?   @relation(fields: [leadId], references: [id], onDelete: Cascade)
   assignedToId String?
-  assignedTo   User?  @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  assignedTo   User?   @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
   createdById  String?
-  createdBy    User?  @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy    User?   @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -440,30 +524,30 @@ model ShareLink {
   projectId String?
   project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
-  label     String?
-  clicks    Int      @default(0)
+  label        String?
+  clicks       Int       @default(0)
   lastOpenedAt DateTime?
   /// Tüm ziyaretlerin toplam kalış süresi (saniye)
-  dwellSeconds Int    @default(0)
-  createdAt DateTime @default(now())
+  dwellSeconds Int       @default(0)
+  createdAt    DateTime  @default(now())
 
-  visits    ShareLinkVisit[]
+  visits ShareLinkVisit[]
 
   @@index([userId])
 }
 
 /// Sunum linkinin tek bir açılışı — kalış süresi burada ölçülür.
 model ShareLinkVisit {
-  id          String   @id @default(cuid())
-  linkId      String
-  link        ShareLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  id        String    @id @default(cuid())
+  linkId    String
+  link      ShareLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
   /// Tarayıcıya yazılan anonim ziyaret anahtarı
-  visitKey    String   @unique
-  seconds     Int      @default(0)
-  ipAddress   String?
-  userAgent   String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  visitKey  String    @unique
+  seconds   Int       @default(0)
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   @@index([linkId])
 }
@@ -481,18 +565,18 @@ model ContactMessage {
 }
 
 model Media {
-  id          String   @id @default(cuid())
-  url         String
-  filename    String
-  mimeType    String
-  size        Int
-  width       Int?
-  height      Int?
-  alt         String?
-  folder      String?
+  id           String   @id @default(cuid())
+  url          String
+  filename     String
+  mimeType     String
+  size         Int
+  width        Int?
+  height       Int?
+  alt          String?
+  folder       String?
   uploadedById String?
-  uploadedBy   User?   @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
-  createdAt   DateTime @default(now())
+  uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
 }
 
 model Setting {

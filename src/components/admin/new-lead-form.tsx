@@ -100,6 +100,11 @@ export function NewLeadForm({
           {state.error}
         </p>
       )}
+      {state.message && (
+        <p role="status" className="text-sm text-amber-800 bg-amber-50 rounded-xl px-3.5 py-2.5 font-medium">
+          {state.message}
+        </p>
+      )}
 
       <div className="flex justify-end gap-2 pt-1">
         <Button href="/panel/leadler" variant="ghost">Vazgeç</Button>
