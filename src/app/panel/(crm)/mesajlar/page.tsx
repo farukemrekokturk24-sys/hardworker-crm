@@ -1,18 +1,43 @@
 import Link from "next/link";
-import { MessageSquare, Phone, Mail, Check } from "lucide-react";
+import { MessageSquare, Phone, Mail, Check, Lock } from "lucide-react";
 import { Card, Badge, EmptyState } from "@/components/ui/primitives";
 import { MarkHandledButton } from "@/components/admin/message-controls";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
 import { formatDateTime, prettyPhone } from "@/lib/utils";
+import { GIZLILIK_ALANLARI, leadEtiketi, musteriAcik } from "@/lib/lead-gizlilik";
 
 export const metadata = { title: "İletişim Mesajları" };
 
 export default async function MessagesPage() {
-  await requireSession();
+  const user = await requireSession();
 
-  const messages = await prisma.contactMessage.findMany({
+  const ham = await prisma.contactMessage.findMany({
     orderBy: [{ handled: "asc" }, { createdAt: "desc" }],
+  });
+
+  // Mesaj bir emlakçı müşterisinin lead'ine bağlıysa (müşteri emlakçının
+  // linkinden gelip formu doldurduysa) kimliği yalnızca direktöre açıktır.
+  const leadIds = [...new Set(ham.map((m) => m.leadId).filter((x): x is string => !!x))];
+  const leads = leadIds.length
+    ? await prisma.lead.findMany({
+        where: { id: { in: leadIds } },
+        select: { id: true, ...GIZLILIK_ALANLARI },
+      })
+    : [];
+  const leadMap = new Map(leads.map((l) => [l.id, l]));
+  const messages = ham.map((m) => {
+    const lead = m.leadId ? leadMap.get(m.leadId) : undefined;
+    if (!lead || musteriAcik(lead, user)) return { ...m, gizli: false };
+    return {
+      ...m,
+      gizli: true,
+      name: leadEtiketi(lead.no),
+      phone: null,
+      email: null,
+      subject: null,
+      message: "Emlakçı müşterisinin mesajı — içerik yalnızca direktöre açık.",
+    };
   });
 
   return (
@@ -43,6 +68,7 @@ export default async function MessagesPage() {
                     <div className="min-w-0">
                       <p className="font-semibold text-ink flex items-center gap-2">
                         {m.name}
+                        {m.gizli && <Lock size={13} className="text-muted" aria-label="Gizli" />}
                         {m.handled && (
                           <Badge tone="bg-emerald-50 text-emerald-700 ring-emerald-200">
                             <Check size={10} /> Yanıtlandı
@@ -79,7 +105,13 @@ export default async function MessagesPage() {
                   {m.subject && (
                     <p className="font-medium text-ink-soft text-sm mt-3">{m.subject}</p>
                   )}
-                  <p className="text-sm text-ink-soft mt-2 leading-relaxed whitespace-pre-line">
+                  <p
+                    className={
+                      m.gizli
+                        ? "text-sm text-muted italic mt-2"
+                        : "text-sm text-ink-soft mt-2 leading-relaxed whitespace-pre-line"
+                    }
+                  >
                     {m.message}
                   </p>
 

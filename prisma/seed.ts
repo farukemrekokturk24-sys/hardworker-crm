@@ -199,11 +199,10 @@ function demoSifresi(): { sifre: string; uretildi: boolean } {
 
 /**
  * "Örnek Emlakçı" — emlakçılara paneli göstermek için demo acente. Ana hesap
- * + bir danışman alt kullanıcısı. Gerçek müşteri verisi yoktur; `musteriler`
- * true ise açıkça uydurma ("Örnek Müşteri") kayıtlar eklenir. Yayındaki
- * veritabanında ofis CRM'ini kirletmemek için müşteri eklenmez.
+ * + bir danışman alt kullanıcısı. Gerçek müşteri verisi yoktur; müşteriler
+ * ensureOrnekMusteriler ile açıkça uydurma kayıtlar olarak eklenir.
  */
-async function ensureOrnekEmlakci(opts: { musteriler: boolean; sorumluId?: string | null }) {
+async function ensureOrnekEmlakci(opts: { sorumluId?: string | null } = {}) {
   if (await prisma.user.findUnique({ where: { email: DEMO_OWNER_EMAIL } })) return;
 
   const { sifre, uretildi } = demoSifresi();
@@ -250,42 +249,82 @@ async function ensureOrnekEmlakci(opts: { musteriler: boolean; sorumluId?: strin
     ],
   });
 
-  if (opts.musteriler) {
-    const ornek = [
-      { name: "Örnek Müşteri A", phone: "905000000101", status: "CONTACTED", by: ana.id, days: 3 },
-      { name: "Örnek Müşteri B", phone: "905000000102", status: "VIEWING", by: ana.id, days: 8 },
-      { name: "Örnek Müşteri C", phone: "905000000103", status: "NEW", by: danisman.id, days: 1 },
-    ];
-    for (const [i, m] of ornek.entries()) {
-      const created = new Date(Date.now() - m.days * 86400000);
-      await prisma.lead.create({
-        data: {
-          refNo: `HW-DEMO-${String(i + 1).padStart(4, "0")}`,
-          name: m.name,
-          nameKey: adAnahtari(m.name),
-          phone: m.phone,
-          country: "KKTC",
-          source: "REFERRAL",
-          status: m.status,
-          temp: "WARM",
-          projectId: projeler[i % Math.max(projeler.length, 1)]?.id ?? null,
-          referredById: m.by,
-          createdById: m.by,
-          score: 50,
-          createdAt: created,
-          lastActivityAt: created,
-          statusHistory: { create: { toStatus: "NEW", createdAt: created } },
-        },
-      });
-    }
-  }
-
   console.log(`👤 Örnek Emlakçı demo hesabı eklendi: ${DEMO_OWNER_EMAIL} (+ ${DEMO_MEMBER_EMAIL})`);
   console.log(
     uretildi
       ? `   Demo şifresi (rastgele üretildi, bir kez gösterilir): ${sifre}`
       : "   Demo şifresi: DEMO_BROKER_PASSWORD ortam değişkenindeki değer"
   );
+}
+
+/**
+ * Demo acentenin uydurma müşterileri — tanıtım videosu bu hesapla çekilir.
+ * Adlar ve telefonlar açıkça sahtedir (+90 500 000 01xx). Bu hesaba daha önce
+ * hiç müşteri eklenmediyse (silinmişler dahil) bir kez eklenir; sonraki
+ * dağıtımlarda tekrar eklenmez, silinenler geri gelmez.
+ */
+async function ensureOrnekMusteriler() {
+  const [ana, danisman] = await Promise.all([
+    prisma.user.findUnique({ where: { email: DEMO_OWNER_EMAIL }, select: { id: true } }),
+    prisma.user.findUnique({ where: { email: DEMO_MEMBER_EMAIL }, select: { id: true } }),
+  ]);
+  if (!ana || !danisman) return;
+  const mevcut = await prisma.lead.count({
+    where: { referredById: { in: [ana.id, danisman.id] } },
+  });
+  if (mevcut > 0) return;
+
+  const projeler = await prisma.project.findMany({
+    where: { published: true },
+    orderBy: { order: "asc" },
+    select: { id: true },
+  });
+  const proje = (i: number) => projeler[i % Math.max(projeler.length, 1)]?.id ?? null;
+
+  const ornek = [
+    { name: "Örnek Müşteri A", phone: "905000000101", status: "CONTACTED", temp: "WARM", by: ana.id, days: 3, purpose: "YATIRIM", note: "Ödeme planını sordu, hafta sonu tekrar aranacak." },
+    { name: "Örnek Müşteri B", phone: "905000000102", status: "VIEWING", temp: "HOT", by: ana.id, days: 8, purpose: "OTURUM", note: "Cumartesi şantiye gezisine geliyor." },
+    { name: "Örnek Müşteri C", phone: "905000000103", status: "NEW", temp: "WARM", by: danisman.id, days: 1, purpose: "YATIRIM", note: null },
+    { name: "Örnek Müşteri D", phone: "905000000104", status: "QUALIFIED", temp: "WARM", by: danisman.id, days: 5, purpose: "KIRALAMA", note: "2+1 daire ve kira garantisi ile ilgileniyor." },
+  ];
+
+  for (const [i, m] of ornek.entries()) {
+    const created = new Date(Date.now() - m.days * 86400000);
+    const sonra = new Date(created.getTime() + 86400000);
+    const lead = await prisma.lead.create({
+      data: {
+        refNo: `HW-DEMO-${String(i + 1).padStart(4, "0")}`,
+        name: m.name,
+        nameKey: adAnahtari(m.name),
+        phone: m.phone,
+        country: "KKTC",
+        source: "REFERRAL",
+        status: m.status,
+        temp: m.temp,
+        purpose: m.purpose,
+        projectId: proje(i),
+        referredById: m.by,
+        createdById: m.by,
+        score: m.temp === "HOT" ? 80 : 50,
+        createdAt: created,
+        lastActivityAt: m.status === "NEW" ? created : sonra,
+      },
+    });
+    await prisma.leadStatusHistory.create({
+      data: { leadId: lead.id, toStatus: "NEW", userId: m.by, createdAt: created },
+    });
+    if (m.status !== "NEW") {
+      await prisma.leadStatusHistory.create({
+        data: { leadId: lead.id, fromStatus: "NEW", toStatus: m.status, createdAt: sonra },
+      });
+    }
+    if (m.note) {
+      await prisma.leadNote.create({
+        data: { leadId: lead.id, userId: m.by, body: m.note, createdAt: sonra },
+      });
+    }
+  }
+  console.log(`👥 Örnek Emlakçı için ${ornek.length} uydurma müşteri eklendi.`);
 }
 
 async function ensureDemoBroker() {
@@ -319,7 +358,8 @@ async function main() {
       console.log("  Sıfırlamak için: FORCE_SEED=1 npm run db:seed");
       await ensureDemoBroker();
       await ensureSunrisePremium();
-      await ensureOrnekEmlakci({ musteriler: false });
+      await ensureOrnekEmlakci();
+      await ensureOrnekMusteriler();
       return;
     }
   }
@@ -834,7 +874,8 @@ async function main() {
     ],
   });
 
-  await ensureOrnekEmlakci({ musteriler: true, sorumluId: agent1.id });
+  await ensureOrnekEmlakci({ sorumluId: agent1.id });
+  await ensureOrnekMusteriler();
 
   const counts = {
     projeler: await prisma.project.count(),
